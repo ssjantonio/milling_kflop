@@ -243,10 +243,10 @@ typedef struct {
 #define VFD_REFERENCE_MAX 10.0
 #define CNTS_PER_REV 4096
 #define OFFSET_HOME_ATC 264
-#define KP_SP 2
-#define KI_SP 0.05
-#define KD_SP 0.5
-#define DT_SP 0.01
+#define KP_SP 3
+#define KI_SP 0.5
+#define KD_SP 0.6
+#define DT_SP 0.015
 #define HIGH_BIT 59
 #define LOW_BIT 60
 /* Salidas 59 y 60. La tension se calcula en voltios y el tiempo en s.
@@ -261,7 +261,7 @@ typedef struct {
 #define PWM_CAL_METER 2.45
 /* Rampa de consigna interna. El PID regula desde el primer ciclo de RUN. */
 #define PWM_RAMP_RPM_S 600.0
-/* Media de 10 muestras de 10 ms. Solo entra al PID. [199] sigue crudo. */
+/* Media de 10 muestras de DT_SP. Solo entra al PID. [199] sigue crudo. */
 #define PWM_PID_N 10
 #define HQ_FLOAT(n) (*(float *)&persist.UserData[n])
 /* Tiempos de vigilancia en segundos. Revisar en banco segun la mecanica.

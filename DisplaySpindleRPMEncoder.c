@@ -1,6 +1,6 @@
 /* v2.8.40-S6. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
  * S6 regula con PID desde el inicio de RUN. La consigna interna sube en rampa.
- * S5 filtra 100 ms de RPM solo para el PID. [199], alarmas y M3 siguen crudos.
+ * S5 filtra 10 muestras de DT_SP solo para el PID. [199], alarmas y M3 siguen crudos.
  * S4 arranca en Vnom y calibra el borne. El PID y 21804 se conservan.
  * S3 sostiene pwmCmd entre muestras del PID.
  * Se conserva el PID y la red RC del proyecto. La consigna y la base

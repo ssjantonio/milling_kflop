@@ -53,7 +53,7 @@ Escala del variador: **0–10 V = 0–120 Hz**.
 Tensión nominal sin PID: `Vnom = S × 10 / base`.  
 T3 no mide la tensión del borne. El diagnóstico `[170…179]` es interno.
 
-Constantes: `KP=2`, `KI=0,05`, `KD=0,5`, periodo PID **10 ms**, PWM `R=120 Ω`, `C=0,001 F`, `PWM_VCC=12,15 V`.
+Constantes: `KP=3`, `KI=0,5`, `KD=0,6`, periodo PID **15 ms**, PWM `R=120 Ω`, `C=0,001 F`, `PWM_VCC=12,15 V`.
 
 ---
 
@@ -173,7 +173,7 @@ Si vence el plazo:
 
 Bucle residente, cada turno de KFLOP.
 
-1. Cada 10 ms lee canal 7 y calcula  
+1. Cada 15 ms lee canal 7 y calcula  
    `RPM = 60 × Δcuentas / (4096 × Δt)`.  
    El signo indica sentido. Publica `[199]` y **después** avanza `[192]`.
 2. Si el intervalo entre muestras llega a 0,5 s: pierde la ventana. Si RUN estaba activo, para con alarma 3.
@@ -186,7 +186,7 @@ Bucle residente, cada turno de KFLOP.
    - S fuera de la ventana de la marcha → alarma 24.
 8. En muestra fresca calcula el PID:
    - `error = S − |RPM|`
-   - `salida = S + 2×error + 0,5×Δerror + 0,05×integral`
+   - `salida = S + 3×error + 0,6×Δerror + 0,5×integral`
    - satura a `0…min(base, 2850)`
    - `Vref = salida × 10 / base`, tope 10 V
 9. PWM por área: 59 carga el RC, 60 lo descarga. Sin demanda, 0 V.
