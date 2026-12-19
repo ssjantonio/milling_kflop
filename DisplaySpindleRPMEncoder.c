@@ -1,4 +1,5 @@
-/* v2.8.40. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+/* v2.8.40-S3. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+ * S3 sostiene pwmCmd entre muestras del PID. El protocolo sigue en 21804.
  * Se conserva el PID y la red RC del proyecto. La consigna y la base
  * son float en 97 y 99. La lectura firmada se publica por valor en 199. */
 #include "KMotionDef.h"
@@ -338,7 +339,7 @@ void StopReaderRPM(double stamp,int reason)
 int main(void)
 {
     double before,after,p0,p1;
-    float speed,rpm=0,base,heldSpeed=0,heldBase=0;
+    float speed,rpm=0,base;
     int dir,seq,live,word,haveSample=0,fresh,valid=0;
     diagActive=0;
     diagPrinted=0;
@@ -350,7 +351,7 @@ int main(void)
     gearWatch=0; lastDir=-1;
     if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(Time_sec(),RPM_START_RUN);
     else PwmOff(Time_sec());
-    printf("Lector RPM " HQ_RELEASE "-S1 D20 canal 7, contador [192], float [199].\n");
+    printf("Lector RPM 2.8.40-S3 D20 canal 7, contador [192], float [199].\n");
     for(;;)
     {
         WaitNextTimeSlice();
@@ -457,16 +458,11 @@ int main(void)
             continue;
         }
         /* El PID solo recalcula cada DT_SP. En los turnos intermedios
-         * hay que seguir aplicando la ultima Vref. pwmTarget==0 no
-         * puede borrar esa orden: un PWM(0) puntual dejaba la carga
-         * en un pulso por muestra y el borne no seguia a Vref. */
-        if(fresh)
-        {
-            pwmCmd=Regulate(speed,rpm,base);
-            heldSpeed=speed;
-            heldBase=base;
-        }
-        else if(speed!=heldSpeed || base!=heldBase) pwmCmd=0;
+         * se sostiene pwmCmd. No comparar S/base en float aqui: TCC67
+         * puede dar distinto aunque [97] y [99] no hayan cambiado, y
+         * eso volvia a dejar un solo pulso por muestra. Si S o base
+         * cambian, la siguiente muestra fresca actualiza pwmCmd. */
+        if(fresh) pwmCmd=Regulate(speed,rpm,base);
         PWM(after,pwmCmd);
         if(!fresh) continue;
         LogPWM(after,speed,rpm,base,pwmCmd,HQ_RPM_TICK);

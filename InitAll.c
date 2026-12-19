@@ -1,4 +1,5 @@
-/* InitAll v2.8.40 | Hilo residente. Iniciar antes de HomeAll.
+/* InitAll v2.8.40-T1.1 | Hilo residente. Iniciar antes de HomeAll.
+ * T1.1 pide confirmacion de ejes solo si hubo alarma previa de husillo.
  * El paro fisico debe actuar independientemente de este software.
  * La inicializacion original establece ceros locales, no certifica HOME.
  * No reiniciar con ejes en movimiento ni mientras se ejecuta HomeAll.
@@ -880,7 +881,7 @@ int TryWarm35(double *since)
     W_REQUEST=0;
     HQ_TICK=HQ_NEXT(HQ_TICK);
     HQ_READY=HQ_VERSION;
-    printf("INIT 2.8.40 logico. HOME conservado. Sin movimiento.\n");
+    printf("INIT 2.8.40-T1.1 logico. HOME conservado. Sin movimiento.\n");
     return 1;
 }
 
@@ -966,7 +967,7 @@ int main(void)
         reten20=hist20=0; configured34=0; firstEnable34=1;
         bajo20=libre20=-1;
         paso20=1; Datos20();
-        printf("INIT 2.8.40 protocolo %d. Nueva sesion. Ejes inhibidos.\n",HQ_VERSION);
+        printf("INIT 2.8.40-T1.1 protocolo %d. Nueva sesion. Ejes inhibidos.\n",HQ_VERSION);
         printf("Anterior causa=%d detalle=%d linea=%d. Reservas %d %d %d\n",
             firstCause,firstDetail,firstLine,HQ_BUSY,HQ_MAIL,HQ_AUX);
         FPGAW(ENC_NOISE_FILTER_ADD)=ENC_NOISE_FILTER_DEFAULT_VAL;
@@ -1087,7 +1088,7 @@ int main(void)
                     since[k]=now;
                 }
                 configured34=1;
-                printf("INIT configurado. Inhibido hasta reposo. Confirmacion solo tras alarma.\n");
+                printf("INIT 2.8.40-T1.1 configurado. Inhibido hasta reposo. Confirmacion solo tras alarma.\n");
             }
             SujetarEnBloqueo26();
             if(!Session34(now)) continue;
