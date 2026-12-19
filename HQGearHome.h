@@ -251,12 +251,16 @@ int GearIdentify(void)
     d8start=d8last=sampleTime=Time_sec();
     rc=GearStill();
     if(rc) return rc;
-    gearStage=2; d8start=Time_sec();
-    rc=GearAsk();
-    if(rc) return rc;
-    gearStage=3; d8start=Time_sec();
-    rc=GearStill();
-    if(rc) return rc;
+    /* M109 P0 en G-code gira sin dialogo. El boton pide confirmacion. */
+    if(gearConfirm)
+    {
+        gearStage=2; d8start=Time_sec();
+        rc=GearAsk();
+        if(rc) return rc;
+        gearStage=3; d8start=Time_sec();
+        rc=GearStill();
+        if(rc) return rc;
+    }
     ClearBit(BIT_SPINDLE_FWD);
     gearStage=4;
     GEAR_LINK=GEAR_PREPARE;
