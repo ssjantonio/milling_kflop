@@ -70,7 +70,7 @@ Constantes: `KP=3`, `KI=0,5`, `KD=0,6`, periodo PID **15 ms**, PWM `R=120 Ω`, `
 7. Si HOME o aviso ocupados: alarma **10**.
 8. Si RUN 62 está apagado: **solo guarda** `[97]=S`. No pone RUN. Imprime `Vnom`. T3 sigue con PWM a 0 V.
 
-Un S positivo con el husillo ya en marcha no guarda y sale: entra en la espera de confirmación de velocidad, igual que M3.
+Un S positivo con el husillo ya en marcha guarda la nueva consigna y entra en una espera nueva de 10 s, con tolerancia **±100 RPM**. El override de pantalla reenvía esa misma acción S.
 
 ---
 
@@ -150,7 +150,7 @@ La macro **no escribe** `[97]` en M3/M4. T3 lee la S que ya estaba guardada.
 
 ### 4.5 Confirmación de velocidad
 
-Plazo único: **10 s**.
+Plazo único: **10 s**, reiniciado en cada M3, M4 o cambio de S.
 
 En cada muestra nueva de T3:
 
@@ -255,7 +255,10 @@ flowchart TD
     K -->|Si| L[Macro OK. T3 sigue regulando]
     K -->|No| M[Alarma 7. Quita RUN. Halt]
     L --> N[T1 vigila 192, 54 y 1039]
-    N --> O[M5: quita 62 y 55. T3 PWM 0]
+    N --> P{Cambio de S u override?}
+    P -->|Si| Q[Guardar S. Espera nueva 10 s, ±100 RPM]
+    Q --> K
+    P -->|No| O[M5: quita 62 y 55. T3 PWM 0]
 ```
 
 ---

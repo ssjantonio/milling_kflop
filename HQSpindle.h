@@ -4,8 +4,11 @@
 #ifndef HQ_SPINDLE
 #define HQ_SPINDLE
 /* 2.8.40. Un solo plazo para M3, M4 y cambio de S en marcha.
- * Conservar la vigilancia del lector de 0.5 s y las tolerancias originales. */
+ * Cada orden toma Time_sec() de nuevo: el plazo de 10 s empieza en 0.
+ * Conservar la vigilancia del lector de 0.5 s.
+ * M3 ±50 RPM, M4 ±10 RPM, cambio de S en marcha ±100 RPM. */
 #define SP_SPEED_WAIT_S 10.0
+#define SP_SCHANGE_TOL 100.0
 #include "HQSpindleFeedback.h"
 
 int SpindleFailure(int code)
@@ -224,7 +227,14 @@ int SpindleCommand(int mode)
         SetBit(SPINDLECW_BIT);
         persist.UserData[STATEVAR]=mode;
     }
-    else HQ_FLOAT(SPEEDVAR)=(float)speed;
+    else
+    {
+        /* Cambio de S u override con RUN activo. Nueva consigna, plazo nuevo. */
+        HQ_FLOAT(SPEEDVAR)=(float)speed;
+        tolerance=SP_SCHANGE_TOL;
+        printf("S en marcha=%f tolerancia=%f. Espera nueva de %f s.\n",
+            speed,tolerance,SP_SPEED_WAIT_S);
+    }
     return WaitSpindleSpeed(speed,tolerance,initialPos);
 }
 #endif

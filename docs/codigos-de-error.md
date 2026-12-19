@@ -57,7 +57,7 @@ Códigos: 3, 8, 9, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23.
 | 23 | Configuración canal 7 | T3 / `FreshRPM` | Encoder 7 mal configurado | Sí |
 | 24 | S fuera de la marcha | Macro / T3 | S fuera de 0,15×base … min(base, 2850) | No |
 
-Tolerancias de confirmación: M3 ±50 RPM; M4 ±10 RPM; 3 muestras consecutivas; plazo 10 s.
+Tolerancias de confirmación: M3 ±50 RPM; M4 ±10 RPM; cambio de S u override en marcha ±100 RPM; 3 muestras consecutivas; plazo 10 s. Cada orden reinicia ese plazo.
 
 ### Rechazos A2 (alarma 2)
 
