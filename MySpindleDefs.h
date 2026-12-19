@@ -243,9 +243,9 @@ typedef struct {
 #define VFD_REFERENCE_MAX 10.0
 #define CNTS_PER_REV 4096
 #define OFFSET_HOME_ATC 264
-#define KP_SP 3
-#define KI_SP 0.5
-#define KD_SP 0.6
+#define KP_SP 2.04
+#define KI_SP 0.45
+#define KD_SP 0.9
 #define DT_SP 0.015
 #define HIGH_BIT 59
 #define LOW_BIT 60
