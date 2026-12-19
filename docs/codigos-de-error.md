@@ -38,7 +38,7 @@ Códigos: 3, 8, 9, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23.
 | 4 | Inversión sin reposo | M3/M4 | Cambio de sentido con RUN o \|RPM\| > 10 | No |
 | 5 | Permiso perdido al arrancar | Macro husillo | Condición cambió antes o al poner RUN | No |
 | 6 | RUN retirado en espera | Macro husillo | 62 bajó mientras se confirmaba S | No |
-| 7 | No alcanzó RPM en 10 s | Macro husillo | Menos de 3 muestras en tolerancia | No |
+| 7 | No alcanzó RPM en 20 s | Macro husillo | Menos de 3 muestras en tolerancia | No |
 | 8 | Condición de marcha inválida | T3 | ESTOP, bloqueo, INIT, canal 7, base o S | Sí |
 | 9 | Sin lector RPM | T1 `CheckRPMService` | RUN activo y servicio T3 perdido | Sí |
 | 10 | HOME o aviso ocupado | Macro husillo | `[182]` o `[186]` | No |
@@ -57,7 +57,7 @@ Códigos: 3, 8, 9, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23.
 | 23 | Configuración canal 7 | T3 / `FreshRPM` | Encoder 7 mal configurado | Sí |
 | 24 | S fuera de la marcha | Macro / T3 | S fuera de 0,15×base … min(base, 2850) | No |
 
-Tolerancias de confirmación: M3 ±50 RPM; M4 ±10 RPM; cambio de S u override en marcha ±100 RPM; 3 muestras consecutivas; plazo 10 s. Cada orden reinicia ese plazo.
+Tolerancias de confirmación: 5 % de la S ordenada, con piso de 30 RPM; 3 muestras consecutivas; plazo 20 s. Cada orden reinicia ese plazo.
 
 ### Rechazos A2 (alarma 2)
 

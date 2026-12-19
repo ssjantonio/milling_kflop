@@ -146,7 +146,7 @@ char *alarm217[25]={
     /*  4 */ "Inversion denegada. Sin reposo.",
     /*  5 */ "Sin permiso antes de RUN.",
     /*  6 */ "RUN retirado en espera.",
-    /*  7 */ "RPM sin confirmar en 10 s. RUN y HALT. Revise VFD y encoder.",
+    /*  7 */ "RPM sin confirmar en 20 s. RUN y HALT. Revise VFD y encoder.",
     /*  8 */ 0,
     /*  9 */ "Sin lector RPM [192].",
     /* 10 */ "HOME o aviso [182,186].",

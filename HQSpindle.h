@@ -4,12 +4,20 @@
 #ifndef HQ_SPINDLE
 #define HQ_SPINDLE
 /* 2.8.40. Un solo plazo para M3, M4 y cambio de S en marcha.
- * Cada orden toma Time_sec() de nuevo: el plazo de 10 s empieza en 0.
+ * Cada orden toma Time_sec() de nuevo: el plazo de 20 s empieza en 0.
  * Conservar la vigilancia del lector de 0.5 s.
- * M3 ±50 RPM, M4 ±10 RPM, cambio de S en marcha ±100 RPM. */
-#define SP_SPEED_WAIT_S 10.0
-#define SP_SCHANGE_TOL 100.0
+ * Tolerancia de confirmacion: 5 % de S, con piso de 30 RPM. */
+#define SP_SPEED_WAIT_S 20.0
+#define SP_SPEED_TOL_FRAC 0.05
+#define SP_SPEED_TOL_MIN 30.0
 #include "HQSpindleFeedback.h"
+
+double SpeedTolHQ(double speed)
+{
+    double tol=speed*SP_SPEED_TOL_FRAC;
+    if(tol<SP_SPEED_TOL_MIN) tol=SP_SPEED_TOL_MIN;
+    return tol;
+}
 
 int SpindleFailure(int code)
 {
@@ -141,7 +149,7 @@ int WaitSpindleSpeed(double speed,double tolerance,double initialPos)
 int SpindleCommand(int mode)
 {
     double speed=HQ_FLOAT(SPEEDVAR);
-    double tolerance=10.0,initialPos;
+    double tolerance,initialPos;
     reasonA2=0;
     printf("Husillo 2.8.40-S1 modo=%d protocolo=%d\n",mode,HQ_READY);
     if(mode==0) speed=HQ_FLOAT(113);
@@ -216,7 +224,7 @@ int SpindleCommand(int mode)
            (ReadBit(SPINDLECW_BIT) || fast_fabs(HQ_FLOAT(VAR_RPM))>10))
             return SpindleFailure(4);
         if(mode<0) SetBit(SPINDLECCW_BIT);
-        else { ClearBit(SPINDLECCW_BIT); tolerance=50; }
+        else ClearBit(SPINDLECCW_BIT);
         /* Tras esperar la muestra, repetir las condiciones que pudieron
          * cambiar mientras se cedio la CPU. Ningun reintento automatico. */
         if(Cancelled() || HQ_HALT || HQ_VFD_ERROR || HQ_BUSY || HQ_NOTICE ||
@@ -231,10 +239,10 @@ int SpindleCommand(int mode)
     {
         /* Cambio de S u override con RUN activo. Nueva consigna, plazo nuevo. */
         HQ_FLOAT(SPEEDVAR)=(float)speed;
-        tolerance=SP_SCHANGE_TOL;
         printf("S en marcha=%f tolerancia=%f. Espera nueva de %f s.\n",
-            speed,tolerance,SP_SPEED_WAIT_S);
+            speed,SpeedTolHQ(speed),SP_SPEED_WAIT_S);
     }
+    tolerance=SpeedTolHQ(speed);
     return WaitSpindleSpeed(speed,tolerance,initialPos);
 }
 #endif

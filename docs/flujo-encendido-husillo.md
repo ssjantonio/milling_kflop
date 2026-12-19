@@ -70,7 +70,7 @@ Constantes: `KP=3`, `KI=0,5`, `KD=0,6`, periodo PID **15 ms**, PWM `R=120 Ω`, `
 7. Si HOME o aviso ocupados: alarma **10**.
 8. Si RUN 62 está apagado: **solo guarda** `[97]=S`. No pone RUN. Imprime `Vnom`. T3 sigue con PWM a 0 V.
 
-Un S positivo con el husillo ya en marcha guarda la nueva consigna y entra en una espera nueva de 10 s, con tolerancia **±100 RPM**. El override de pantalla reenvía esa misma acción S.
+Un S positivo con el husillo ya en marcha guarda la nueva consigna y entra en una espera nueva de 20 s, con tolerancia **5 % de S, mínimo 30 RPM**. El override de pantalla reenvía esa misma acción S.
 
 ---
 
@@ -131,13 +131,13 @@ M3 (`mode=1`):
 
 - Si 63 ya indica inversa **y** (RUN activo o `|RPM| > 10`), alarma **4**. Hay que hacer M5 y esperar reposo.
 - Pone **63 = 0**.
-- Tolerancia de confirmación: **±50 RPM**.
+- Tolerancia de confirmación: **5 % de S, mínimo 30 RPM**.
 
 M4 (`mode=-1`):
 
 - Misma prohibición de invertir en marcha.
 - Pone **63 = 1**.
-- Tolerancia: **±10 RPM**.
+- Tolerancia de confirmación: **5 % de S, mínimo 30 RPM**.
 
 Tras ceder CPU se revalidan cancelación, Halt, `[197]`, HOME, aviso, `[194]`, `[8]`, canal 7, encoder y 1039. Si falla: alarma 5. Si 54 se soltó: alarma 11.
 
@@ -150,7 +150,7 @@ La macro **no escribe** `[97]` en M3/M4. T3 lee la S que ya estaba guardada.
 
 ### 4.5 Confirmación de velocidad
 
-Plazo único: **10 s**, reiniciado en cada M3, M4 o cambio de S.
+Plazo único: **20 s**, reiniciado en cada M3, M4 o cambio de S.
 
 En cada muestra nueva de T3:
 
@@ -246,17 +246,17 @@ flowchart TD
     D --> E[FreshRPM: muestra nueva en 0.5 s]
     E -->|Falla| Z2
     E -->|OK| F{M3 o M4}
-    F -->|M3| G[63=0 tolerancia 50 RPM]
-    F -->|M4| H[63=1 tolerancia 10 RPM]
+    F -->|M3| G[63=0 tolerancia 5 por ciento de S]
+    F -->|M4| H[63=1 tolerancia 5 por ciento de S]
     G --> I[SetBit 62 RUN]
     H --> I
     I --> J[T3: PID y PWM 59/60]
-    J --> K{3 muestras en tolerancia antes de 10 s?}
+    J --> K{3 muestras en tolerancia antes de 20 s?}
     K -->|Si| L[Macro OK. T3 sigue regulando]
     K -->|No| M[Alarma 7. Quita RUN. Halt]
     L --> N[T1 vigila 192, 54 y 1039]
     N --> P{Cambio de S u override?}
-    P -->|Si| Q[Guardar S. Espera nueva 10 s, ±100 RPM]
+    P -->|Si| Q[Guardar S. Espera nueva 20 s, 5 por ciento de S]
     Q --> K
     P -->|No| O[M5: quita 62 y 55. T3 PWM 0]
 ```
@@ -299,7 +299,7 @@ flowchart TD
 | 4 | Inversión sin reposo | No |
 | 5 | Permiso perdido al poner RUN | No |
 | 6 | RUN retirado durante la espera | No |
-| 7 | No alcanzó S en 10 s | No |
+| 7 | No alcanzó S en 20 s | No |
 | 8 | Condición de marcha inválida en T3 | Sí |
 | 9 | T1 no ve servicio RPM | Sí |
 | 10 | HOME o aviso ocupado | No |

@@ -29,7 +29,7 @@ static double inicio,fin,x[8],d[8],error[8],posInicial;
 static char *alarma[]={
  "sin codigo pendiente","S fuera de rango","orden rechazada, revisar traza A2",
  "sin muestra nueva","inversion sin reposo","permiso perdido al arrancar",
- "RUN retirado durante espera","no alcanzo RPM en 10 s (perfil 2.8.17+)",
+ "RUN retirado durante espera","no alcanzo RPM en 20 s (perfil 2.8.17+)",
  "ver version","perdida del servicio RPM","HOME o aviso ocupado",
  "liberacion de herramienta","firma de lector incompatible","encoder o muestra",
  "cancelacion","falla VFD","base M109 invalida","canal 7 deshabilitado",
