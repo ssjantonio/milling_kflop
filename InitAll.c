@@ -703,6 +703,14 @@ void Press34(double now)
     causa20=1; reten20|=1; Datos20();
 }
 
+/* La pregunta SI/NO solo aplica si esta sesion ya vio una alarma de
+ * husillo o variador. [166] y el bit 2 de [167] se conservan hasta
+ * habilitar. Un arranque sin esa alarma habilita tras el reposo. */
+int AlarmaPrevia34(void)
+{
+    return (reten20&2) || ultimo20;
+}
+
 /* Esperar la llegada de T2 y T3 sin dejar ninguna orden de movimiento.
  * El tiempo acumulado se reinicia al cambiar cualquier propietario. */
 int Session34(double now)
@@ -769,8 +777,19 @@ int Session34(double now)
     {
         if(Clean34(now))
         {
-            paso20=4; aviso20=4; validos20++; marca20=now;
-            printf("INIT verificado. Confirme habilitacion. HOME necesario.\n");
+            paso20=4; validos20++; marca20=now;
+            if(AlarmaPrevia34())
+            {
+                aviso20=4;
+                printf("INIT verificado. Confirme habilitacion. HOME necesario.\n");
+            }
+            else
+            {
+                aviso20=7;
+                Datos20();
+                printf("INIT verificado. Sin alarma previa. Habilitando ejes. HOME necesario.\n");
+                return 1;
+            }
         }
         else paso20=1;
     }
@@ -1068,7 +1087,7 @@ int main(void)
                     since[k]=now;
                 }
                 configured34=1;
-                printf("INIT configurado. Inhibido hasta reposo y confirmacion.\n");
+                printf("INIT configurado. Inhibido hasta reposo. Confirmacion solo tras alarma.\n");
             }
             SujetarEnBloqueo26();
             if(!Session34(now)) continue;
