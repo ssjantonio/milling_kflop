@@ -66,7 +66,7 @@ void M5Observe31(double stamp,int live,int previousPulse)
  * Cada pulso compensa el error anterior. El PID solo cambia la consigna
  * cada DT_SP. Sin demanda se descarga y se descarta el error residual. */
 double lastPWM=0,pwmArea=0,pwmHighTime=0;
-float capacitor=0,integral=0,previous=0,pwmTarget=0;
+float capacitor=0,integral=0,previous=0,pwmTarget=0,pwmCmd=0;
 int pwmState=0,lastDir=-1;
 
 void PWM(double stamp,float target)
@@ -98,6 +98,14 @@ void PWM(double stamp,float target)
         SetBit(LOW_BIT);
         pwmState=0;
     }
+}
+
+/* Cortar la demanda retenida. El PID solo recalcula cada DT_SP; si
+ * pwmCmd no se borra aqui, el siguiente turno volveria a aplicar Vref. */
+void PwmOff(double stamp)
+{
+    pwmCmd=0;
+    PWM(stamp,0);
 }
 
 /* Control de magnitud. La direccion se manda por 63. No utilizar un
@@ -257,7 +265,7 @@ void GearPWM(double now,float rpm)
        GearRPMInvalid(rpm,GEAR_MAX_TEST_RPM))
     {
         ClearBit(SPINDLECW_BIT);
-        PWM(now,0);
+        PwmOff(now);
         GEAR_LINK=GEAR_FAULT;
         gearWatch=0;
         return;
@@ -266,11 +274,12 @@ void GearPWM(double now,float rpm)
     if((GEAR_LINK==GEAR_TEST || GEAR_LINK==GEAR_APPLIED) && ReadBit(SPINDLECW_BIT))
     {
         /* Solo en la medicion. La regulacion normal no participa. */
+        pwmCmd=0;
         PWM(now,GEAR_TEST_V);
         if(GEAR_LINK==GEAR_TEST && HQ_BUSY && ReadBit(SPINDLECW_BIT))
             GEAR_LINK=GEAR_APPLIED;
     }
-    else PWM(now,0);
+    else PwmOff(now);
 }
 
 /* Segunda vigilancia de RUN. Quitar demanda sin accionar el piston.
@@ -280,7 +289,7 @@ int CheckDrawbarRPM(double stamp)
     if(DrawbarClampCommanded() || !ReadBit(SPINDLECW_BIT)) return 0;
     ClearBit(SPINDLECW_BIT);
     ClearBit(SPINDLECCW_BIT);
-    PWM(stamp,0);
+    PwmOff(stamp);
     StopCoordinatedMotion();
     HQ_HALT=1;
     HQ_VFD_ERROR=DRAWBAR_ALARM;
@@ -319,7 +328,7 @@ void StopReaderRPM(double stamp,int reason)
     ClearBit(SPINDLECW_BIT);
     ClearBit(SPINDLECCW_BIT);
     integral=previous=0;
-    PWM(stamp,0);
+    PwmOff(stamp);
     StopCoordinatedMotion();
     HQ_HALT=1;
     if(!HQ_VFD_ERROR) HQ_VFD_ERROR=reason;
@@ -329,7 +338,7 @@ void StopReaderRPM(double stamp,int reason)
 int main(void)
 {
     double before,after,p0,p1;
-    float speed,rpm=0,ref=0,base,heldSpeed=0,heldBase=0;
+    float speed,rpm=0,base,heldSpeed=0,heldBase=0;
     int dir,seq,live,word,haveSample=0,fresh,valid=0;
     diagActive=0;
     diagPrinted=0;
@@ -337,10 +346,10 @@ int main(void)
     initSeenRPM=0;
     initPulseRPM=HQ_TICK;
     lastPWM=pwmHighTime=pwmArea=0;
-    pwmTarget=capacitor=integral=previous=0;
+    pwmTarget=capacitor=integral=previous=pwmCmd=0;
     gearWatch=0; lastDir=-1;
     if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(Time_sec(),RPM_START_RUN);
-    else PWM(Time_sec(),0);
+    else PwmOff(Time_sec());
     printf("Lector RPM " HQ_RELEASE "-S1 D20 canal 7, contador [192], float [199].\n");
     for(;;)
     {
@@ -354,16 +363,15 @@ int main(void)
             before=after;
             p0=chan[SPINDLE_AXIS].Position;
             haveSample=1;
-            PWM(after,0);
+            PwmOff(after);
             continue;
         }
         if(after<before || after-before>=HQ_RPM_S)
         {
             m5Watching=M5_REQUEST=0;
             haveSample=valid=0;
-            ref=0;
             if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(after,RPM_STALE);
-            else PWM(after,0);
+            else PwmOff(after);
             continue;
         }
         fresh=after-before>=DT_SP;
@@ -385,7 +393,6 @@ int main(void)
         }
         if(!valid)
         {
-            ref=0;
             if(fresh && ReadBit(SPINDLECW_BIT))
             {
                 /* Primero retirar RUN y referencia. Imprimir la misma
@@ -393,12 +400,9 @@ int main(void)
                 StopReaderRPM(after,RPM_INVALID_WAIT);
                 printf("T3 D20 alarma 20 pulso=%d [199] hex=%x\n",HQ_RPM_TICK,word);
             }
-            else PWM(after,0);
+            else PwmOff(after);
             continue;
         }
-        /* Una parada o un cambio de modo descarta la demanda anterior. */
-        if(!ReadBit(SPINDLECW_BIT) || gearWatch || HQ_BUSY || HQ_HALT ||
-           HQ_VFD_ERROR || !live || !DrawbarClampCommanded()) ref=0;
         if(CheckDrawbarRPM(after)) continue;
         if(ReadBit(SPINDLECW_BIT) && (!live || !ENCODER7_CONFIG_OK || HQ_VFD_ERROR || HQ_HALT))
         {
@@ -415,7 +419,7 @@ int main(void)
         if(HQ_BUSY && ReadBit(SPINDLECW_BIT))
         {
             ClearBit(SPINDLECW_BIT);
-            PWM(after,0);
+            PwmOff(after);
             GEAR_LINK=GEAR_FAULT;
             continue;
         }
@@ -424,15 +428,15 @@ int main(void)
         dir=ReadBit(SPINDLECCW_BIT);
         if(!ReadBit(SPINDLECW_BIT))
         {
-            ref=previous=integral=0;
+            previous=integral=0;
             lastDir=dir;
-            PWM(after,0);
+            PwmOff(after);
             EndDiagPWM();
             continue;
         }
         if(dir!=lastDir)
         {
-            ref=previous=integral=0;
+            pwmCmd=previous=integral=0;
             lastDir=dir;
         }
         speed=HQ_FLOAT(SPEEDVAR);
@@ -452,17 +456,19 @@ int main(void)
             else StopReaderRPM(after,8);
             continue;
         }
-        /* Al cambiar S o base esperar al siguiente calculo del PID.
-         * No sostener un valor previo despues de retirar la salida. */
+        /* El PID solo recalcula cada DT_SP. En los turnos intermedios
+         * hay que seguir aplicando la ultima Vref. pwmTarget==0 no
+         * puede borrar esa orden: un PWM(0) puntual dejaba la carga
+         * en un pulso por muestra y el borne no seguia a Vref. */
         if(fresh)
         {
-            ref=Regulate(speed,rpm,base);
+            pwmCmd=Regulate(speed,rpm,base);
             heldSpeed=speed;
             heldBase=base;
         }
-        else if(speed!=heldSpeed || base!=heldBase || pwmTarget==0) ref=0;
-        PWM(after,ref);
+        else if(speed!=heldSpeed || base!=heldBase) pwmCmd=0;
+        PWM(after,pwmCmd);
         if(!fresh) continue;
-        LogPWM(after,speed,rpm,base,ref,HQ_RPM_TICK);
+        LogPWM(after,speed,rpm,base,pwmCmd,HQ_RPM_TICK);
     }
 }
