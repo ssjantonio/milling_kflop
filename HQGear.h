@@ -3,8 +3,8 @@
  * Sin permiso independiente verificado, M109 P0 no puede ordenar giro. */
 #ifndef HQ_GEAR_H
 #define HQ_GEAR_H
-#define GEAR_PERMIT_BIT (-1)
-#define GEAR_PERMIT_LEVEL 1
+#define GEAR_PERMIT_BIT 54
+#define GEAR_PERMIT_LEVEL 0
 /* M109 P0. El segundo inicial de rampa esta incluido en los 3 s.
  * La escala del variador confirmada es 0..120 Hz para 0..10 V. */
 #define M109_TEST_HZ 30.0
