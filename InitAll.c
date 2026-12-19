@@ -1,4 +1,5 @@
-/* InitAll v2.8.40-T1.1 | Hilo residente. Iniciar antes de HomeAll.
+/* InitAll v2.8.40-T1.2 | Hilo residente. Iniciar antes de HomeAll.
+ * T1.2 recorta el binario para caber en 64 KB. Misma logica que T1.1.
  * T1.1 pide confirmacion de ejes solo si hubo alarma previa de husillo.
  * El paro fisico debe actuar independientemente de este software.
  * La inicializacion original establece ceros locales, no certifica HOME.
@@ -124,12 +125,12 @@ void PrepareNotice(void)
     if(r==HOME_OK && !HQ_LOCK && !ReadBit(ESTOP))
     {
         icon=MB_ICONASTERISK;
-        sprintf(msg,"REFERENCIA COMPLETADA\nXYZ en posicion final. Sin giro.\nRevise base M109. Tiempo %d.%d s.",t/10,t%10);
+        sprintf(msg,"REFERENCIA COMPLETADA\nXYZ en posicion. Sin giro.\nRevise M109. Tiempo %d.%d s.",t/10,t%10);
     }
     else
     {
         if(r==HOME_OK) r=HOME_ESTOP;
-        sprintf(msg,"REFERENCIA NO VALIDA\nCodigo %d. Eje %d (0 X, 1 Y, 2 Z, -1 general).\nFase %d. Tiempo %d.%d s.\nRevise la consola antes del rearme.",r,HQ_AXIS,HQ_PHASE,t/10,t%10);
+        sprintf(msg,"REFERENCIA NO VALIDA\nCodigo %d. Eje %d. Fase %d. Tiempo %d.%d s.\nRevise consola antes del rearme.",r,HQ_AXIS,HQ_PHASE,t/10,t%10);
     }
     persist.UserData[101]=HQ_MSG_WORD;
     persist.UserData[102]=MB_OK|icon;
@@ -140,17 +141,17 @@ void PrepareNotice(void)
 char *alarm217[25]={
     /*  0 */ 0,
     /*  1 */ "S fuera de rango.",
-    /*  2 */ "Orden rechazada. Ver A2 en consola.",
-    /*  3 */ "Sin RPM nuevas en 0.5 s. Revise T3 [192].",
-    /*  4 */ "Inversion denegada. Revise reposo.",
+    /*  2 */ "Orden rechazada. Ver A2.",
+    /*  3 */ "Sin RPM nuevas. Revise T3 [192].",
+    /*  4 */ "Inversion denegada. Sin reposo.",
     /*  5 */ "Sin permiso antes de RUN.",
     /*  6 */ "RUN retirado en espera.",
-    /*  7 */ "Velocidad sin confirmar en 10 s.\nRUN retirado. HALT solicitado. Verifique parada y revise VFD y encoder.",
+    /*  7 */ "RPM sin confirmar en 10 s. RUN y HALT. Revise VFD y encoder.",
     /*  8 */ 0,
     /*  9 */ "Sin lector RPM [192].",
     /* 10 */ "HOME o aviso [182,186].",
-    /* 11 */ "Liberacion 54. Verifique parada y sujecion antes del rearme.",
-    /* 12 */ "Verifique versiones de INIT, T3 y macros.",
+    /* 11 */ "Liberacion 54. Verifique parada y sujecion.",
+    /* 12 */ "Verifique versiones INIT, T3 y macros.",
     /* 13 */ "Revise canal 7, RPM y macros.",
     /* 14 */ "Revise INIT, pausa y paro.",
     /* 15 */ "Falla VFD 1039.",
@@ -162,7 +163,7 @@ char *alarm217[25]={
     /* 21 */ "Sin pulso INIT [180,181].",
     /* 22 */ "RUN al iniciar. Orden retirada.",
     /* 23 */ "Revise encoder 7 sin salida.",
-    /* 24 */ "S fuera de rango. Revise marcha y base M109."
+    /* 24 */ "S fuera de rango. Revise marcha y M109."
 };
 
 /* Canal de comandos al PC. No pisar un comando pendiente ni encolar
@@ -220,7 +221,7 @@ void PublishPC(int request, double now)
         char *alarmText=0;
         if(driveNotice>0 && driveNotice<25) alarmText=alarm217[driveNotice];
         if(alarmText) sprintf(text,"ALARMA %d. %s",driveNotice,alarmText);
-        else sprintf(text,"ALARMA DEL HUSILLO %d\nRevise variador, encoder y consigna antes de rearmar.",driveNotice);
+        else sprintf(text,"ALARMA DEL HUSILLO %d\nRevise VFD, encoder y consigna.",driveNotice);
         persist.UserData[PC_COMM_PERSIST+1]=HQ_MSG_WORD;
         persist.UserData[PC_COMM_PERSIST+2]=MB_OK | MB_ICONEXCLAMATION;
         driveNotice=0;
@@ -236,7 +237,7 @@ void PublishPC(int request, double now)
             !ReadBit(ESTOP) && !JOB_ACTIVE && !(HQ_HALT | HQ_VFD_ERROR | value))
     {
         char *msg=(char *)gather_buffer+4*HQ_MSG_WORD;
-        sprintf(msg,"HABILITAR EJES?\nConfirme zona despejada y condiciones seguras.\nSI habilita motores. NO mantiene bloqueo.\nEs necesario volver a realizar HOME.");
+        sprintf(msg,"HABILITAR EJES?\nZona despejada. SI habilita. NO mantiene bloqueo.\nDespues hay que hacer HOME.");
         persist.UserData[102]=MB_YESNO|MB_ICONEXCLAMATION|0x100;
         persist.UserData[101]=HQ_MSG_WORD;
         persist.UserData[103]=0;
@@ -341,7 +342,7 @@ void LockReason(int cause,int detail,int linea)
         firstDetail=detail;
         firstLine=linea;
         firstCause=cause;
-        printf("INIT bloqueo inicial causa=%d detalle=%d linea=%d HOME=%d [185]=%d faseZero=%d\n",
+        printf("INIT bloqueo causa=%d det=%d lin=%d HOME=%d [185]=%d fase=%d\n",
             cause,detail,linea,HQ_BUSY,HQ_HOME_TICK,phaseAtLock);
         if(cause==4) for(k=0;k<3;k++)
             printf("PRE eje=%d pos=%f dest=%f err=%f\n",k,pos30[k],dest30[k],err30[k]);
@@ -449,7 +450,7 @@ void Panel(double now)
     {
         if(ReadBit(DRAWBAR_BIT_ON)) ClearBit(DRAWBAR_BIT_ON);
         else if(quietReady && !paroOperativo && !HQ_BUSY && !HQ_HALT) SetBit(DRAWBAR_BIT_ON);
-        else printf("Liberacion inhibida. Revisar reposo y servicio RPM.\n");
+        else printf("Liberacion inhibida. Revise reposo y RPM.\n");
     }
 }
 
@@ -549,7 +550,7 @@ void SujetarEnBloqueo26(void)
     {
         ClearBit(DRAWBAR_BIT_ON);
         ResetBoton26();
-        printf("54=0. Sujecion solicitada. Ejes inhibidos.\n");
+        printf("54=0. Sujecion pedida. Ejes inhibidos.\n");
     }
 }
 
@@ -759,7 +760,7 @@ int Session34(double now)
         {
             aviso20=0; paso20=1; causa20=11;
             Datos20();
-            printf("T6 activo. SI descartado. Espere nueva pregunta.\n");
+            printf("T6 activo. SI descartado.\n");
             return 0;
         }
         return si && aviso20==6 && !pcCommand && !D20(100);
@@ -782,13 +783,13 @@ int Session34(double now)
             if(AlarmaPrevia34())
             {
                 aviso20=4;
-                printf("INIT verificado. Confirme habilitacion. HOME necesario.\n");
+                printf("INIT verificado. Confirme habilitacion.\n");
             }
             else
             {
                 aviso20=7;
                 Datos20();
-                printf("INIT verificado. Sin alarma previa. Habilitando ejes. HOME necesario.\n");
+                printf("INIT verificado. Sin alarma previa. Habilitando ejes.\n");
                 return 1;
             }
         }
@@ -881,7 +882,7 @@ int TryWarm35(double *since)
     W_REQUEST=0;
     HQ_TICK=HQ_NEXT(HQ_TICK);
     HQ_READY=HQ_VERSION;
-    printf("INIT 2.8.40-T1.1 logico. HOME conservado. Sin movimiento.\n");
+    printf("INIT 2.8.40-T1.2 logico. HOME conservado. Sin movimiento.\n");
     return 1;
 }
 
@@ -967,8 +968,8 @@ int main(void)
         reten20=hist20=0; configured34=0; firstEnable34=1;
         bajo20=libre20=-1;
         paso20=1; Datos20();
-        printf("INIT 2.8.40-T1.1 protocolo %d. Nueva sesion. Ejes inhibidos.\n",HQ_VERSION);
-        printf("Anterior causa=%d detalle=%d linea=%d. Reservas %d %d %d\n",
+        printf("INIT 2.8.40-T1.2 protocolo %d. Nueva sesion. Ejes inhibidos.\n",HQ_VERSION);
+        printf("Anterior causa=%d det=%d lin=%d. Reservas %d %d %d\n",
             firstCause,firstDetail,firstLine,HQ_BUSY,HQ_MAIL,HQ_AUX);
         FPGAW(ENC_NOISE_FILTER_ADD)=ENC_NOISE_FILTER_DEFAULT_VAL;
         FPGA(STEP_PULSE_LENGTH_ADD)=0x80+63;
@@ -1088,7 +1089,7 @@ int main(void)
                     since[k]=now;
                 }
                 configured34=1;
-                printf("INIT 2.8.40-T1.1 configurado. Inhibido hasta reposo. Confirmacion solo tras alarma.\n");
+                printf("INIT 2.8.40-T1.2 configurado. Inhibido hasta reposo.\n");
             }
             SujetarEnBloqueo26();
             if(!Session34(now)) continue;
@@ -1102,7 +1103,7 @@ int main(void)
             Datos20();
             W_BUILD=W_VERSION;
             HQ_LOCK=0;
-            printf("INIT habilitacion confirmada. RUN=0. HOME necesario.\n");
+            printf("INIT habilitacion confirmada. RUN=0.\n");
             continue;
         }
         /* Mantener las ganancias originales durante todo el homing.
@@ -1166,6 +1167,12 @@ void UnityIIR(CHAN *ch, int stage)
     ch->iir[stage].B2=0;
     ch->iir[stage].A1=0;
     ch->iir[stage].A2=0;
+}
+void UnityIIR3(CHAN *ch)
+{
+    UnityIIR(ch,0);
+    UnityIIR(ch,1);
+    UnityIIR(ch,2);
 }
 
 /* Segunda etapa identica para X e Y. */
@@ -1416,11 +1423,7 @@ void StartMotors(void)
     ch4->StepperAmplitude=20;
 
     /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR(ch4,0);
-
-    UnityIIR(ch4,1);
-
-    UnityIIR(ch4,2);
+    UnityIIR3(ch4);
     DisableAxis(AXIS_ATC); /* Mantener parametros, sin habilitar el carrusel. */
 
     /* Canal 5 | lectura de encoder sin salida de motor. */
@@ -1437,11 +1440,7 @@ void StartMotors(void)
     ch5->StepperAmplitude=20;
 
     /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR(ch5,0);
-
-    UnityIIR(ch5,1);
-
-    UnityIIR(ch5,2);
+    UnityIIR3(ch5);
 
     /* A | eje rotativo, encoder 3 y salida 4. */
     ch3->InputMode=ENCODER_MODE;
@@ -1498,11 +1497,7 @@ void StartMotors(void)
     ch7->StepperAmplitude=20;
 
     /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR(ch7,0);
-
-    UnityIIR(ch7,1);
-
-    UnityIIR(ch7,2);
+    UnityIIR3(ch7);
     /* Entrada de medida sin salida. No poner a cero el encoder. */
     if(EncoderOK30()) EnableAxis(7);
 
