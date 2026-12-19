@@ -63,11 +63,7 @@ int GearWindow32(void)
  * del tirante como si fuera un sensor de sujecion. */
 int GearPermit(void)
 {
-#if GEAR_PERMIT_BIT < 0 || GEAR_PERMIT_BIT == DRAWBAR_BIT_ON || GEAR_PERMIT_BIT == SPINDLE_FAIL
-    return 0;
-#else
     return DrawbarClampCommanded() && ReadBit(GEAR_PERMIT_BIT)==GEAR_PERMIT_LEVEL;
-#endif
 }
 
 /* Conservar codigos 1..5 de 2.6. El codigo 6 es I-H: 310 rpm a 60 Hz.

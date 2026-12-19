@@ -254,6 +254,13 @@ typedef struct {
 #define PWM_VCC 12.15
 #define PWM_R 120.0
 #define PWM_C 0.001
+/* Calibracion de borne S750: Vref 1.92 V produjo 2.45 V medidos.
+ * PWM_HW = Vterminal * PWM_CAL_VREF / PWM_CAL_METER.
+ * Ajustar estas dos cifras si el multimetro no coincide con Vref. */
+#define PWM_CAL_VREF 1.92
+#define PWM_CAL_METER 2.45
+#define PWM_HANDOFF_RPM 50.0
+#define PWM_SOFT_S 8.0
 #define HQ_FLOAT(n) (*(float *)&persist.UserData[n])
 /* Tiempos de vigilancia en segundos. Revisar en banco segun la mecanica.
  * Un timeout no garantiza distancia de frenado ni sustituye un limite. */

@@ -1,5 +1,6 @@
-/* v2.8.40-S3. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
- * S3 sostiene pwmCmd entre muestras del PID. El protocolo sigue en 21804.
+/* v2.8.40-S4. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+ * S4 arranca en Vnom y calibra el borne. El PID y 21804 se conservan.
+ * S3 sostiene pwmCmd entre muestras del PID.
  * Se conserva el PID y la red RC del proyecto. La consigna y la base
  * son float en 97 y 99. La lectura firmada se publica por valor en 199. */
 #include "KMotionDef.h"
@@ -68,7 +69,25 @@ void M5Observe31(double stamp,int live,int previousPulse)
  * cada DT_SP. Sin demanda se descarga y se descarta el error residual. */
 double lastPWM=0,pwmArea=0,pwmHighTime=0;
 float capacitor=0,integral=0,previous=0,pwmTarget=0,pwmCmd=0;
-int pwmState=0,lastDir=-1;
+int pwmState=0,lastDir=-1,pidRun=0;
+double runStart=0;
+
+/* Convierte la tension de borne pedida a la escala interna del PWM. */
+float PwmHwTarget(float terminal)
+{
+    return terminal*PWM_CAL_VREF/PWM_CAL_METER;
+}
+
+/* Estimacion de borne a partir del modelo RC interno. */
+float PwmMeterVolts(void)
+{
+    return capacitor*PWM_CAL_METER/PWM_CAL_VREF;
+}
+
+float VnomS(float speed,float base)
+{
+    return speed*VFD_REFERENCE_MAX/base;
+}
 
 void PWM(double stamp,float target)
 {
@@ -85,7 +104,7 @@ void PWM(double stamp,float target)
     }
     else pwmArea=0;
     lastPWM=stamp;
-    if(target>0 && target<=VFD_REFERENCE_MAX) pwmTarget=target;
+    if(target>0 && target<=VFD_REFERENCE_MAX) pwmTarget=PwmHwTarget(target);
     else { pwmTarget=0; pwmArea=0; }
     if(pwmTarget>0 && pwmArea>=0)
     {
@@ -106,6 +125,8 @@ void PWM(double stamp,float target)
 void PwmOff(double stamp)
 {
     pwmCmd=0;
+    pidRun=0;
+    runStart=0;
     PWM(stamp,0);
 }
 
@@ -203,7 +224,7 @@ void LogPWM(double stamp,float speed,float rpm,float base,float ref,int pulse)
     if(first) diagStartHigh=pwmHighTime;
     diagLast=stamp;
     ms=MilliDiag(diagElapsed);
-    capmv=MilliDiag(capacitor);
+    capmv=MilliDiag(PwmMeterVolts());
     diagPublished=pulse;
 #if PWM_CAPTURE
     PWM_DIAG_WORD(170)=0;
@@ -348,10 +369,10 @@ int main(void)
     initPulseRPM=HQ_TICK;
     lastPWM=pwmHighTime=pwmArea=0;
     pwmTarget=capacitor=integral=previous=pwmCmd=0;
-    gearWatch=0; lastDir=-1;
+    gearWatch=0; lastDir=-1; pidRun=0; runStart=0;
     if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(Time_sec(),RPM_START_RUN);
     else PwmOff(Time_sec());
-    printf("Lector RPM 2.8.40-S3 D20 canal 7, contador [192], float [199].\n");
+    printf("Lector RPM 2.8.40-S4 D20 canal 7, contador [192], float [199].\n");
     for(;;)
     {
         WaitNextTimeSlice();
@@ -439,7 +460,10 @@ int main(void)
         {
             pwmCmd=previous=integral=0;
             lastDir=dir;
+            pidRun=0;
+            runStart=after;
         }
+        if(!pidRun && runStart<=0) runStart=after;
         speed=HQ_FLOAT(SPEEDVAR);
         base=HQ_FLOAT(SETTED_SPEEDVAR);
         if(ReadBit(SPINDLE_FAIL) || ReadBit(ESTOP) || HQ_LOCK ||
@@ -462,7 +486,24 @@ int main(void)
          * puede dar distinto aunque [97] y [99] no hayan cambiado, y
          * eso volvia a dejar un solo pulso por muestra. Si S o base
          * cambian, la siguiente muestra fresca actualiza pwmCmd. */
-        if(fresh) pwmCmd=Regulate(speed,rpm,base);
+        /* Arranque en Vnom. El PID entra al llegar a S-50 RPM, al
+         * superar S, o a los 8 s si la rampa se queda corta. */
+        if(fresh)
+        {
+            if(!pidRun)
+            {
+                pwmCmd=VnomS(speed,base);
+                if(fast_fabs(rpm)>=speed-PWM_HANDOFF_RPM ||
+                   after-runStart>=PWM_SOFT_S)
+                {
+                    previous=speed-fast_fabs(rpm);
+                    integral=0;
+                    pidRun=1;
+                    pwmCmd=Regulate(speed,rpm,base);
+                }
+            }
+            else pwmCmd=Regulate(speed,rpm,base);
+        }
         PWM(after,pwmCmd);
         if(!fresh) continue;
         LogPWM(after,speed,rpm,base,pwmCmd,HQ_RPM_TICK);
