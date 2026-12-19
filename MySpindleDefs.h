@@ -259,8 +259,8 @@ typedef struct {
  * Ajustar estas dos cifras si el multimetro no coincide con Vref. */
 #define PWM_CAL_VREF 1.92
 #define PWM_CAL_METER 2.45
-#define PWM_HANDOFF_RPM 50.0
-#define PWM_SOFT_S 8.0
+/* Rampa de consigna interna. El PID regula desde el primer ciclo de RUN. */
+#define PWM_RAMP_RPM_S 600.0
 /* Media de 10 muestras de 10 ms. Solo entra al PID. [199] sigue crudo. */
 #define PWM_PID_N 10
 #define HQ_FLOAT(n) (*(float *)&persist.UserData[n])

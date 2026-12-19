@@ -1,4 +1,5 @@
-/* v2.8.40-S5. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+/* v2.8.40-S6. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+ * S6 regula con PID desde el inicio de RUN. La consigna interna sube en rampa.
  * S5 filtra 100 ms de RPM solo para el PID. [199], alarmas y M3 siguen crudos.
  * S4 arranca en Vnom y calibra el borne. El PID y 21804 se conservan.
  * S3 sostiene pwmCmd entre muestras del PID.
@@ -70,8 +71,8 @@ void M5Observe31(double stamp,int live,int previousPulse)
  * cada DT_SP. Sin demanda se descarga y se descarta el error residual. */
 double lastPWM=0,pwmArea=0,pwmHighTime=0;
 float capacitor=0,integral=0,previous=0,pwmTarget=0,pwmCmd=0;
-int pwmState=0,lastDir=-1,pidRun=0;
-double runStart=0;
+int pwmState=0,lastDir=-1;
+float speedRamp=0;
 float rpmFilt[PWM_PID_N],rpmPid=0,rpmSum=0;
 int rpmFiltN=0,rpmFiltI=0;
 
@@ -153,10 +154,28 @@ void PWM(double stamp,float target)
 void PwmOff(double stamp)
 {
     pwmCmd=0;
-    pidRun=0;
-    runStart=0;
+    speedRamp=0;
+    previous=integral=0;
     ResetPidRPM();
     PWM(stamp,0);
+}
+
+/* Acercar la consigna interna a S. El PID corrige sobre esa rampa. */
+void RampToward(float target,double dt)
+{
+    float step;
+    if(dt<=0) dt=DT_SP;
+    step=PWM_RAMP_RPM_S*dt;
+    if(speedRamp<target)
+    {
+        speedRamp+=step;
+        if(speedRamp>target) speedRamp=target;
+    }
+    else if(speedRamp>target)
+    {
+        speedRamp-=step;
+        if(speedRamp<target) speedRamp=target;
+    }
 }
 
 /* Control de magnitud. La direccion se manda por 63. No utilizar un
@@ -388,7 +407,7 @@ void StopReaderRPM(double stamp,int reason)
 
 int main(void)
 {
-    double before,after,p0,p1;
+    double before,after,p0,p1,sampleDt=0;
     float speed,rpm=0,base;
     int dir,seq,live,word,haveSample=0,fresh,valid=0;
     diagActive=0;
@@ -398,11 +417,11 @@ int main(void)
     initPulseRPM=HQ_TICK;
     lastPWM=pwmHighTime=pwmArea=0;
     pwmTarget=capacitor=integral=previous=pwmCmd=0;
-    gearWatch=0; lastDir=-1; pidRun=0; runStart=0;
+    gearWatch=0; lastDir=-1; speedRamp=0;
     ResetPidRPM();
     if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(Time_sec(),RPM_START_RUN);
     else PwmOff(Time_sec());
-    printf("Lector RPM 2.8.40-S5 D20 canal 7, contador [192], float [199].\n");
+    printf("Lector RPM 2.8.40-S6 D20 canal 7, contador [192], float [199].\n");
     for(;;)
     {
         WaitNextTimeSlice();
@@ -429,8 +448,9 @@ int main(void)
         fresh=after-before>=DT_SP;
         if(fresh)
         {
+            sampleDt=after-before;
             p1=chan[SPINDLE_AXIS].Position;
-            rpm=60.0*(p1-p0)/(CNTS_PER_REV*(after-before));
+            rpm=60.0*(p1-p0)/(CNTS_PER_REV*sampleDt);
             before=after;
             p0=p1;
             seq=HQ_RPM_TICK;
@@ -494,11 +514,9 @@ int main(void)
         {
             pwmCmd=previous=integral=0;
             lastDir=dir;
-            pidRun=0;
-            runStart=after;
+            speedRamp=0;
             ResetPidRPM();
         }
-        if(!pidRun && runStart<=0) runStart=after;
         speed=HQ_FLOAT(SPEEDVAR);
         base=HQ_FLOAT(SETTED_SPEEDVAR);
         if(ReadBit(SPINDLE_FAIL) || ReadBit(ESTOP) || HQ_LOCK ||
@@ -521,23 +539,12 @@ int main(void)
          * puede dar distinto aunque [97] y [99] no hayan cambiado, y
          * eso volvia a dejar un solo pulso por muestra. Si S o base
          * cambian, la siguiente muestra fresca actualiza pwmCmd. */
-        /* Arranque en Vnom. El PID entra al llegar a S-50 RPM, al
-         * superar S, o a los 8 s si la rampa se queda corta. */
+        /* PID desde el primer ciclo. La rampa evita el golpe de P
+         * con RPM=0 y S completa. Vnom de Regulate sigue a la rampa. */
         if(fresh)
         {
-            if(!pidRun)
-            {
-                pwmCmd=VnomS(speed,base);
-                if(fast_fabs(rpmPid)>=speed-PWM_HANDOFF_RPM ||
-                   after-runStart>=PWM_SOFT_S)
-                {
-                    previous=speed-fast_fabs(rpmPid);
-                    integral=0;
-                    pidRun=1;
-                    pwmCmd=Regulate(speed,rpmPid,base);
-                }
-            }
-            else pwmCmd=Regulate(speed,rpmPid,base);
+            RampToward(speed,sampleDt);
+            pwmCmd=Regulate(speedRamp,rpmPid,base);
         }
         PWM(after,pwmCmd);
         if(!fresh) continue;
