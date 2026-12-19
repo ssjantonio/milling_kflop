@@ -1,0 +1,285 @@
+/* 2.8.40. Hilo 2, volante del usuario. Sensor en canal 5.
+ * Conservar las escalas del original, incluida Z fija a 2. Cada entrada
+ * de mando se interpreta activa en alto. Sin acceso al buzon de PC.
+ * Incluye observacion pasiva de XYZ y A para la recarga de T1.
+ * No habilitar ni poner a cero ejes desde este servicio. */
+#include "KMotionDef.h"
+#include "MySpindleDefs.h"
+#define MPG_INPUT_AXIS 5
+#define TAU 0.08
+#define FINAL_TIME 1.0
+#define ENABLE_MPG 1051
+#define SELECTX 1053
+#define SELECTY 1049
+#define SELECTZ 1050
+#define SELECTA 1048
+#define FACTOR1 1054
+#define FACTOR10 1055
+#define FACTOR100 1052
+#define PIN_ON 44
+
+/* Un pulso que quedo en memoria no prueba que INIT siga ejecutandose. */
+int mpgTick,mpgLive,mpgArmed,mpgCancel,mpgAxis=-1,mpgMoving;
+double mpgSample,mpgLast,mpgTarget,mpgScale,mpgPos;
+
+int MpgBlocked(void)
+{
+    return HQ_READY!=HQ_VERSION || HQ_LOCK || ReadBit(ESTOP) ||
+       ReadBit(FEEDHOLDBIT) || ReadBit(CYCLESTARTBIT) || HQ_BUSY ||
+       HQ_NOTICE || HQ_AUX || HQ_HALT || HQ_VFD_ERROR || JOB_ACTIVE ||
+       persist.UserData[TOOL_STATE_VAR]!=T_IDLE || !chan[MPG_INPUT_AXIS].Enable;
+}
+
+/* Desechar solo el destino local. No terminar con Move un destino de
+ * antes de la emergencia, ni ordenar paradas de ejes que ya usa HOME. */
+void MpgDiscard(double pos)
+{
+    mpgMoving=0;
+    mpgAxis=-1;
+    mpgTarget=0;
+    mpgScale=0;
+    mpgPos=pos;
+    ClearBit(PIN_ON);
+}
+
+void MpgSample(void)
+{
+    double now=Time_sec(),pos=(int)chan[MPG_INPUT_AXIS].Position;
+    double delta=pos-mpgPos,scale=0;
+    int axis=-1,tick=HQ_TICK;
+    int x=ReadBit(SELECTX),y=ReadBit(SELECTY),z=ReadBit(SELECTZ),a=ReadBit(SELECTA);
+    int one=ReadBit(FACTOR1),ten=ReadBit(FACTOR10),hundred=ReadBit(FACTOR100);
+    mpgPos=pos;
+    if(MpgBlocked() || mpgCancel!=HQ_CANCEL)
+    {
+        mpgLive=mpgArmed=0;
+        mpgTick=tick;
+        mpgCancel=HQ_CANCEL;
+        MpgDiscard(pos);
+        return;
+    }
+    if(tick!=mpgTick) { mpgSample=now; mpgTick=tick; mpgLive=1; }
+    if(!mpgLive || now-mpgSample>=HQ_WATCH)
+    {
+        mpgLive=mpgArmed=0;
+        MpgDiscard(pos);
+        return;
+    }
+    /* 1051=0 indica paro local. Descartar incrementos acumulados.
+     * Tras bloqueo o paro, observar el mando sin eje seleccionado con
+     * 1051 libre. Soltar el paro con un eje elegido no arma el volante. */
+    if(!ReadBit(ENABLE_MPG)) { mpgArmed=0; MpgDiscard(pos); return; }
+    if(x+y+z+a==0) { mpgArmed=1; MpgDiscard(pos); return; }
+    if(!mpgArmed || x+y+z+a!=1 || one+ten+hundred>1)
+    {
+        MpgDiscard(pos);
+        return;
+    }
+    if(x) axis=X;
+    else if(y) axis=Y;
+    else if(z) axis=Z;
+    else if(a) axis=A;
+    if(one) scale=2;
+    else if(ten) scale=10;
+    else if(hundred) scale=50;
+    if(axis==Z) scale=2;
+    if(axis==A) scale=scale/10.0;
+    if(axis<0 || scale==0 || !chan[axis].Enable)
+    {
+        mpgArmed=0; MpgDiscard(pos); return;
+    }
+    if(axis!=mpgAxis || scale!=mpgScale)
+    {
+        MpgDiscard(pos);
+        if(CheckDone(axis)!=1) return;
+        mpgAxis=axis;mpgScale=scale;
+        return;  /* No transferir el incremento del selector anterior. */
+    }
+    if(MpgBlocked() || !ReadBit(ENABLE_MPG) || HQ_CANCEL!=mpgCancel ||
+       !chan[axis].Enable)
+    {
+        mpgArmed=0; MpgDiscard(pos); return;
+    }
+    SetBit(PIN_ON);
+    if(delta!=0)
+    {
+        if(!mpgMoving)
+        {
+            if(CheckDone(axis)!=1) { MpgDiscard(pos); return; }
+            mpgTarget=chan[axis].Dest;
+        }
+        mpgTarget+=delta*scale;
+        mpgLast=now;
+        mpgMoving=1;
+        MoveExp(axis,mpgTarget,TAU);
+    }
+    else if(mpgMoving && now-mpgLast>=FINAL_TIME)
+    {
+        Move(axis,mpgTarget);
+        mpgMoving=0;
+    }
+}
+
+/* Observacion cooperativa en T2. No escribe posiciones, salidas, HOME ni
+ * permisos de movimiento. Una lectura de [196] aislada nunca basta.
+ * El historial de esta rutina es local y se pierde al reiniciar T2. */
+#ifdef CABECERA_433
+extern int ThreadActive;
+#endif
+#ifdef HQ_SIMULADOR_PC
+extern int ThreadActive,CurrentThread;
+#endif
+int seenHome35,valid35,have35,tick35,home35,epoch35,mail35,aux35,seq35;
+double pos35[4],dest35[4],sample35,alive35,since35,rpmTime35,spindle35;
+int rpm35;
+
+void ResetWatch35(void)
+{
+    seenHome35=valid35=have35=seq35=0;
+    tick35=HQ_TICK;
+    rpm35=HQ_RPM_TICK;
+    alive35=sample35=rpmTime35=Time_sec();
+    W_STATE=-1;
+    W_REPLY=0;
+}
+
+/* El mapa y las escalas deben corresponder a esta entrega. Ademas de
+ * Enable se exige fin de movimiento, realimentacion y error pequeno.
+ * Dest y Position se comparan por separado para respetar el backlash. */
+int Idle35(void)
+{
+    int i;
+    CHAN *c;
+    if((ThreadActive&252)!=12 || JOB_ACTIVE || CS0_StoppingState ||
+       HQ_BUSY || HQ_NOTICE || HQ_HALT || HQ_VFD_ERROR || persist.UserData[100] ||
+       persist.UserData[8] || persist.UserData[198]<0 || ReadBit(62) || ReadBit(SPINDLE_FAIL) ||
+       ReadBit(54) || ReadBit(TOOL_CHANGE_BTN) || ReadBit(CYCLESTARTBIT) ||
+       ReadBit(FEEDHOLDBIT) || ReadBit(RUN_CONVEYOR) || ReadBit(RUN_SOLUBLE) ||
+       ReadBit(48) || ReadBit(49) || ReadBit(50) || ReadBit(53) ||
+       !ReadBit(1051) || ReadBit(1048) || ReadBit(1049) ||
+       ReadBit(1050) || ReadBit(1053) || mpgMoving) return 0;
+    if((HQ_MAIL && HQ_MAIL!=1 && HQ_MAIL!=2) ||
+       (HQ_AUX && !M109_RESERVED(HQ_AUX))) return 0;
+    if(!chan[5].Enable || !chan[7].Enable || !ENCODER7_CONFIG_OK ||
+       !RPM_TAGGED(HQ_RPM_TICK) || RPM_FUERA_REPOSO || CheckDoneBuf()!=1) return 0;
+    if(ch0->LimitSwitchNegBit!=1024 || ch0->LimitSwitchPosBit!=1027 ||
+       ch1->LimitSwitchNegBit!=1028 || ch1->LimitSwitchPosBit!=1025 ||
+       ch2->LimitSwitchNegBit!=1029 || ch2->LimitSwitchPosBit!=1026 ||
+       ch0->InputGain0!=-0.390625 || ch1->InputGain0!=-0.390625 ||
+       ch2->InputGain0!=0.390625) return 0;
+    for(i=0;i<4;i++)
+    {
+        c=&chan[i];
+        /* P e I pueden estar reducidas por el anti-dither de T1. */
+        if(c->P!=c->P || c->I!=c->I) return 0;
+        if(c->I==0)
+        {
+            if(fast_fabs(c->P-0.004)>0.000001) return 0;
+        }
+        else if(fast_fabs(c->P-0.04)>0.000001 ||
+                (i==3 && fast_fabs(c->I-0.01)>0.000001) ||
+                (i!=3 && fast_fabs(c->I-0.015)>0.000001)) return 0;
+        if(!c->Enable || CheckDone(i)!=1 || c->InputMode!=ENCODER_MODE ||
+           c->InputChan0!=i || c->OutputMode!=CL_STEP_DIR_MODE ||
+           c->OutputChan0!=(i==3?4:i) || c->Position!=c->Position || c->Dest!=c->Dest ||
+           c->LastFollowingError!=c->LastFollowingError ||
+           fast_fabs(c->LastFollowingError)>SMALL_ERR) return 0;
+        if((i==0 && c->MaxFollowingError!=50000) ||
+           (i==1 && c->MaxFollowingError!=50) ||
+           (i==2 && c->MaxFollowingError!=100) ||
+           (i==3 && c->MaxFollowingError!=50)) return 0;
+        if(i<3 && (c->LimitSwitchOptions!=0x123 ||
+           ReadBit(c->LimitSwitchNegBit) || ReadBit(c->LimitSwitchPosBit))) return 0;
+    }
+    return 1;
+}
+
+/* Devuelve 1 si el volante debe desechar sus pulsos durante el relevo.
+ * Un hueco de observacion, una perdida de Enable o un paro invalidan la
+ * evidencia hasta presenciar otro HOME. T2 no es un rele de seguridad. */
+int Observe35(void)
+{
+    double now=Time_sec();
+    int i,changed=0,tick=HQ_TICK,req=W_REQUEST;
+    int gap=!(ThreadActive&2) || req || now-alive35>0.01;
+    if(tick!=tick35 && !req) { tick35=tick; alive35=now; gap=!(ThreadActive&2); }
+    if(rpm35!=HQ_RPM_TICK) {rpm35=HQ_RPM_TICK; rpmTime35=now;}
+    if(CurrentThread!=2 || W_BUILD!=W_VERSION || HQ_LOCK || ReadBit(ESTOP) ||
+       ReadBit(56) || !ch0->Enable || !ch1->Enable || !ch2->Enable ||
+       now<sample35 || now-sample35>0.010 || now-alive35>=HQ_WATCH ||
+       !(ThreadActive&8))
+    {
+        seenHome35=valid35=have35=0;
+        W_STATE=-1;
+    }
+    else
+    {
+        /* T4 debe ser el propietario durante un HOME de esta sesion. */
+        if(!HQ_REFERENCED)
+        {
+            valid35=have35=0;
+            if(HQ_BUSY==1 && HQ_RESULT==HOME_RUNNING && (ThreadActive&16) &&
+               HQ_READY==HQ_VERSION && !gap) seenHome35=1;
+            else if(HQ_RESULT!=HOME_OK) seenHome35=0;
+        }
+        if(seenHome35 && HQ_REFERENCED==1 && HQ_RESULT==HOME_OK &&
+           HQ_PHASE==HQ_PARK && !HQ_BUSY && !gap && HQ_READY==HQ_VERSION)
+        {
+            valid35=1; seenHome35=0; home35=HQ_HOME_TICK; have35=0;
+        }
+        if(HQ_HOME_TICK!=home35 || HQ_REFERENCED!=1 || HQ_RESULT!=HOME_OK)
+            valid35=0;
+        if(!valid35 || now-rpmTime35>=0.1 || !Idle35() ||
+           (!req && HQ_READY!=HQ_VERSION) || (req && HQ_READY!=0))
+        {
+            have35=0; W_STATE=valid35?-2:-1;
+        }
+        else
+        {
+            for(i=0;i<4;i++)
+                if(pos35[i]!=chan[i].Position || dest35[i]!=chan[i].Dest) changed=1;
+            if(!have35 || changed || epoch35!=HQ_CANCEL || mail35!=HQ_MAIL ||
+               aux35!=HQ_AUX || spindle35!=chan[7].Position)
+            {
+                W_STATE=-3; since35=now; have35=!gap;
+                epoch35=HQ_CANCEL; mail35=HQ_MAIL; aux35=HQ_AUX;
+                spindle35=chan[7].Position;
+                for(i=0;i<4;i++){pos35[i]=chan[i].Position;dest35[i]=chan[i].Dest;}
+            }
+            else if(now-since35>=3.0 && (!gap || W_STATE==W_VERSION))
+            {
+                W_STATE=W_VERSION;
+                if(req==W_VERSION && (ThreadActive&2))
+                {
+                    seq35=HQ_NEXT(seq35);
+                    W_REPLY=seq35;
+                }
+            }
+        }
+        if(gap && W_STATE!=W_VERSION) {valid35=have35=0;seenHome35=0;}
+    }
+    sample35=now;
+    return gap;
+}
+
+
+int main(void)
+{
+    ResetWatch35();
+    mpgTick=HQ_TICK;
+    mpgCancel=HQ_CANCEL;
+    mpgLive=mpgArmed=0;
+    MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
+    printf("MPG " HQ_RELEASE " T2 canal 5. Requiere INIT y mando en reposo.\n");
+    for(;;)
+    {
+        WaitNextTimeSlice();
+        if(Observe35())
+        {
+            mpgLive=mpgArmed=0;
+            MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
+        }
+        else MpgSample();
+    }
+    return 0;
+}
