@@ -25,7 +25,7 @@ Sin esto, M3/M4 se rechazan o T3 no aplica tensión.
 2. Init no bloqueado: `[184] = 0`, ESTOP 1034 en bajo, inhibición 56 en bajo.
 3. Canal 7 habilitado, encoder 7 configurado (`ENCODER7_CONFIG_OK`).
 4. T3 vivo: `[192]` con firma `1640000000…1640999999` y avance al menos cada 0,5 s.
-5. Base M109 válida: `[99]` entre **190 y 3500 RPM**. Sin base no hay valor por defecto.
+5. Base M109 válida: `[99]` entre **190 y 3000 RPM**. Sin base no hay valor por defecto.
 6. S dentro de la ventana de la marcha: `0,15 × base ≤ S ≤ min(base, 2850)`.
 7. Tirante en mando de sujeción: salida **54 = 0**. El software no mide la fuerza del resorte.
 8. Variador sin fallo: entrada **1039 = 0**.
@@ -83,7 +83,7 @@ Un S positivo con el husillo ya en marcha no guarda y sale: entra en la espera d
 | Orden | Condición | Resultado |
 |---|---|---|
 | 1 | S fuera de 0…2850 | Alarma 1. Quita 62/63, `[97]=0` |
-| 2 | Base `[99]` fuera de 190…3500 | Borra `[97]`. Alarma 16 |
+| 2 | Base `[99]` fuera de 190…3000 | Borra `[97]`. Alarma 16 |
 | 3 | S fuera de la ventana de marcha | Alarma 24 |
 | 4 | `[194]` = 105 o 106 | Rechazo A2, alarma 2 |
 | 5 | HOME `[182]` o aviso `[186]` | Alarma 10 |

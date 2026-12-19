@@ -47,7 +47,7 @@ Códigos: 3, 8, 9, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23.
 | 13 | Reservado | — | Reservado; esta entrega no lo emite | Sí |
 | 14 | Cancelación | `FreshRPM` | ESTOP, pausa, bloqueo, INIT o sesión | No |
 | 15 | Fallo VFD | Varios | Entrada 1039 | Sí |
-| 16 | Base M109 inválida | Macro / T3 | `[99]` fuera de 190…3500 | No |
+| 16 | Base M109 inválida | Macro / T3 | `[99]` fuera de 190…3000 | No |
 | 17 | Canal 7 inactivo al inicio | `FreshRPM` | `chan[7].Enable = 0` antes de RUN | Sí |
 | 18 | RPM inicial inválida | `FreshRPM` | `[199]` NaN/Inf o \|RPM\| > 100000 | Sí |
 | 19 | Canal 7 inactivo en espera | Macro en confirmación | Canal 7 se apagó tras RUN | Sí |
@@ -211,7 +211,7 @@ Fases D8: 1 reposo inicial, 2 diálogo, 3 reposo tras confirmar, 4 espera ACK, 5
 
 `[198]` enlace: 0 libre, −1 preparar, −2 ACK, −3 medir, −4 fallo, −5 PWM aplicado. Un valor positivo es RPM medias × 10.
 
-Bases manuales a 120 Hz: I-L 190, I-M 350, I-H 620, II-L 900, II-M 1700, II-H 3500.
+Bases manuales a 120 Hz: I-L 190, I-M 350, I-H 620, II-L 900, II-M 1700, II-H 3000.
 
 ---
 

@@ -201,7 +201,7 @@ typedef struct {
  * que se haya reasignado externamente desde la configuracion inicial. */
 #define ENCODER7_CONFIG_OK (chan[7].InputMode==ENCODER_MODE && chan[7].InputChan0==7 && chan[7].OutputMode==NO_OUTPUT_MODE && chan[7].InputGain0==1.0)
 /* Base nominal a 10 V. MAX_RPM sigue limitando las ordenes S. */
-#define BASE_MAX_36 3500
+#define BASE_MAX_36 3000
 #define BASE_RPM_OK(x) ((x)>=190 && (x)<=BASE_MAX_36)
 #define HQ_ATC_TICK persist.UserData[193]
 #define HQ_AUX persist.UserData[194]

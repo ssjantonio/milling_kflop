@@ -189,7 +189,7 @@ int SetBase(void)
     if(raw!=0 && value==0) {reason109="Parametro P incorrecto."; return 1;}
     if(raw==109 || !(value==0 || (BASE_RPM_OK(value))))
     {
-        reason109="Use M109 P0 o P entre 190 y 3500 RPM. Revise VAR 0.";
+        reason109="Use M109 P0 o P entre 190 y 3000 RPM. Revise VAR 0.";
         return 1;
     }
     if(!BeginTask())
@@ -258,7 +258,7 @@ int main(void)
         {
             HQ_FLOAT(SPEEDVAR)=0;
             if(Dialog109("M109 P0 SIN GIRO. Falta permiso fisico.\nEsta la herramienta instalada y sujeta?\nAceptar confirma y muestra las bases manuales. Cancelar si hay duda.\nNo se reanuda el programa.",MB_OKCANCEL|MB_ICONEXCLAMATION|0x100)==IDOK)
-                Dialog109("SIN GIRO. Base sin cambios.\nM109 P manual segun marcha verificada:\nI-L 190, I-M 350, I-H 620\nII-L 900, II-M 1700, II-H 3500.\nPrograma detenido.",MB_OK|MB_ICONEXCLAMATION);
+                Dialog109("SIN GIRO. Base sin cambios.\nM109 P manual segun marcha verificada:\nI-L 190, I-M 350, I-H 620\nII-L 900, II-M 1700, II-H 3000.\nPrograma detenido.",MB_OK|MB_ICONEXCLAMATION);
         }
         HQ_HALT=1;
     }

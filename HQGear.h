@@ -81,7 +81,7 @@ int GearRPMInvalid(double value,double ceiling)
  * M109 P0 calcula la escala de 10 V a 120 Hz. No eleva MAX_RPM. */
 int GearBase(int code)
 {
-    static int placa[7]={0,95,175,450,850,1750,310};
+    static int placa[7]={0,95,175,450,850,1500,310};
     if(code<1 || code>GEAR_COUNT) return 0;
     return placa[code]*120/60;
 }
