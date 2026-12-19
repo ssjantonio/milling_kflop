@@ -1,4 +1,5 @@
-/* v2.8.40-S4. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+/* v2.8.40-S5. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+ * S5 filtra 100 ms de RPM solo para el PID. [199], alarmas y M3 siguen crudos.
  * S4 arranca en Vnom y calibra el borne. El PID y 21804 se conservan.
  * S3 sostiene pwmCmd entre muestras del PID.
  * Se conserva el PID y la red RC del proyecto. La consigna y la base
@@ -71,6 +72,33 @@ double lastPWM=0,pwmArea=0,pwmHighTime=0;
 float capacitor=0,integral=0,previous=0,pwmTarget=0,pwmCmd=0;
 int pwmState=0,lastDir=-1,pidRun=0;
 double runStart=0;
+float rpmFilt[PWM_PID_N],rpmPid=0,rpmSum=0;
+int rpmFiltN=0,rpmFiltI=0;
+
+void ResetPidRPM(void)
+{
+    rpmPid=rpmSum=0;
+    rpmFiltN=rpmFiltI=0;
+}
+
+void FilterPidRPM(float sample)
+{
+    if(rpmFiltN<PWM_PID_N)
+    {
+        rpmFilt[rpmFiltN]=sample;
+        rpmSum+=sample;
+        rpmFiltN++;
+    }
+    else
+    {
+        rpmSum-=rpmFilt[rpmFiltI];
+        rpmFilt[rpmFiltI]=sample;
+        rpmSum+=sample;
+        rpmFiltI++;
+        if(rpmFiltI>=PWM_PID_N) rpmFiltI=0;
+    }
+    rpmPid=rpmSum/rpmFiltN;
+}
 
 /* Convierte la tension de borne pedida a la escala interna del PWM. */
 float PwmHwTarget(float terminal)
@@ -127,6 +155,7 @@ void PwmOff(double stamp)
     pwmCmd=0;
     pidRun=0;
     runStart=0;
+    ResetPidRPM();
     PWM(stamp,0);
 }
 
@@ -244,7 +273,7 @@ void LogPWM(double stamp,float speed,float rpm,float base,float ref,int pulse)
      * Solo imprimir tras aplicar salidas. Nunca esperar respuesta del PC. */
     if((first && (diagPrinted==0 || stamp-diagPrinted>=1.0)) || diagElapsed>=1.0)
     {
-        printf("PWM %d S=%f RPM=%f base=%f Vnom=%f Vref=%f\n",pulse,speed,rpm,base,nom,ref);
+        printf("PWM %d S=%f RPM=%f RPMp=%f base=%f Vnom=%f Vref=%f\n",pulse,speed,rpm,rpmPid,base,nom,ref);
         if(duty<0)
             printf("PWM %d Vc_est_mV=%d carga=pendiente RUN=%d FallaVFD=%d 59=%d 60=%d 63=%d\n",pulse,capmv,run,fail,hi,lo,dir);
         else
@@ -370,9 +399,10 @@ int main(void)
     lastPWM=pwmHighTime=pwmArea=0;
     pwmTarget=capacitor=integral=previous=pwmCmd=0;
     gearWatch=0; lastDir=-1; pidRun=0; runStart=0;
+    ResetPidRPM();
     if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(Time_sec(),RPM_START_RUN);
     else PwmOff(Time_sec());
-    printf("Lector RPM 2.8.40-S4 D20 canal 7, contador [192], float [199].\n");
+    printf("Lector RPM 2.8.40-S5 D20 canal 7, contador [192], float [199].\n");
     for(;;)
     {
         WaitNextTimeSlice();
@@ -411,7 +441,11 @@ int main(void)
             /* D20. TCC67 4.33 no distingue la asignacion negada de
              * la directa. Evaluar la rama de fallo sin negacion. */
             if(RPM_WORD_INVALID(word)) valid=0;
-            else valid=1;
+            else
+            {
+                valid=1;
+                FilterPidRPM(rpm);
+            }
         }
         if(!valid)
         {
@@ -462,6 +496,7 @@ int main(void)
             lastDir=dir;
             pidRun=0;
             runStart=after;
+            ResetPidRPM();
         }
         if(!pidRun && runStart<=0) runStart=after;
         speed=HQ_FLOAT(SPEEDVAR);
@@ -493,16 +528,16 @@ int main(void)
             if(!pidRun)
             {
                 pwmCmd=VnomS(speed,base);
-                if(fast_fabs(rpm)>=speed-PWM_HANDOFF_RPM ||
+                if(fast_fabs(rpmPid)>=speed-PWM_HANDOFF_RPM ||
                    after-runStart>=PWM_SOFT_S)
                 {
-                    previous=speed-fast_fabs(rpm);
+                    previous=speed-fast_fabs(rpmPid);
                     integral=0;
                     pidRun=1;
-                    pwmCmd=Regulate(speed,rpm,base);
+                    pwmCmd=Regulate(speed,rpmPid,base);
                 }
             }
-            else pwmCmd=Regulate(speed,rpm,base);
+            else pwmCmd=Regulate(speed,rpmPid,base);
         }
         PWM(after,pwmCmd);
         if(!fresh) continue;

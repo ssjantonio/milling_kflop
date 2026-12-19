@@ -261,6 +261,8 @@ typedef struct {
 #define PWM_CAL_METER 2.45
 #define PWM_HANDOFF_RPM 50.0
 #define PWM_SOFT_S 8.0
+/* Media de 10 muestras de 10 ms. Solo entra al PID. [199] sigue crudo. */
+#define PWM_PID_N 10
 #define HQ_FLOAT(n) (*(float *)&persist.UserData[n])
 /* Tiempos de vigilancia en segundos. Revisar en banco segun la mecanica.
  * Un timeout no garantiza distancia de frenado ni sustituye un limite. */
