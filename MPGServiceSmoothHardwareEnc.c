@@ -22,13 +22,47 @@
 /* Un pulso que quedo en memoria no prueba que INIT siga ejecutandose. */
 int mpgTick,mpgLive,mpgArmed,mpgCancel,mpgAxis=-1,mpgMoving;
 double mpgSample,mpgLast,mpgTarget,mpgScale,mpgPos;
+int mpgLogWhy=-1,mpgLogBits=-1;
+
+/* 1 ready, 2 lock, 3 estop, 4 pausa/ciclo, 5 home/aviso, 6 aux/halt/vfd,
+ * 7 trabajo, 8 canal 5, 0 libre. */
+int MpgWhy(void)
+{
+    if(HQ_READY!=HQ_VERSION) return 1;
+    if(HQ_LOCK) return 2;
+    if(ReadBit(ESTOP)) return 3;
+    if(ReadBit(FEEDHOLDBIT) || ReadBit(CYCLESTARTBIT)) return 4;
+    if(HQ_BUSY || HQ_NOTICE) return 5;
+    if(HQ_AUX || HQ_HALT || HQ_VFD_ERROR) return 6;
+    if(JOB_ACTIVE || persist.UserData[TOOL_STATE_VAR]!=T_IDLE) return 7;
+    if(!chan[MPG_INPUT_AXIS].Enable) return 8;
+    return 0;
+}
 
 int MpgBlocked(void)
 {
-    return HQ_READY!=HQ_VERSION || HQ_LOCK || ReadBit(ESTOP) ||
-       ReadBit(FEEDHOLDBIT) || ReadBit(CYCLESTARTBIT) || HQ_BUSY ||
-       HQ_NOTICE || HQ_AUX || HQ_HALT || HQ_VFD_ERROR || JOB_ACTIVE ||
-       persist.UserData[TOOL_STATE_VAR]!=T_IDLE || !chan[MPG_INPUT_AXIS].Enable;
+    return MpgWhy()!=0;
+}
+
+/* Imprime solo si cambia el veto o algun bit del mando. */
+void MpgLog(int why)
+{
+    int bits=ReadBit(MPG_STOP)+(ReadBit(FACTOR1)<<1)+(ReadBit(FACTOR10)<<2)+
+        (ReadBit(FACTOR100)<<3)+(ReadBit(SELECTX)<<4)+(ReadBit(SELECTY)<<5)+
+        (ReadBit(SELECTZ)<<6)+(ReadBit(SELECTA)<<7);
+    if(why==mpgLogWhy && bits==mpgLogBits) return;
+    mpgLogWhy=why; mpgLogBits=bits;
+    /* TCC67 admite como maximo 10 parametros por llamada. */
+    printf("MPG d=%d 1051=%d 1054=%d 1055=%d 1052=%d X=%d Y=%d Z=%d A=%d\n",
+        why,ReadBit(MPG_STOP),ReadBit(FACTOR1),ReadBit(FACTOR10),ReadBit(FACTOR100),
+        ReadBit(SELECTX),ReadBit(SELECTY),ReadBit(SELECTZ),ReadBit(SELECTA));
+    printf("MPG ch5=%d p5=%d en=%d%d%d%d r=%d L=%d n=%d\n",
+        chan[5].Enable,(int)chan[5].Position,
+        chan[0].Enable,chan[1].Enable,chan[2].Enable,chan[3].Enable,
+        HQ_READY,HQ_LOCK,HQ_NOTICE);
+    printf("MPG b=%d a=%d h=%d j=%d t=%d req=%d\n",
+        HQ_BUSY,HQ_AUX,HQ_HALT,JOB_ACTIVE,
+        persist.UserData[TOOL_STATE_VAR],W_REQUEST);
 }
 
 /* Desechar solo el destino local. No terminar con Move un destino de
@@ -57,6 +91,7 @@ void MpgSample(void)
         mpgTick=tick;
         mpgCancel=HQ_CANCEL;
         MpgDiscard(pos);
+        MpgLog(MpgWhy()?MpgWhy():9);
         return;
     }
     if(tick!=mpgTick) { mpgSample=now; mpgTick=tick; mpgLive=1; }
@@ -64,14 +99,16 @@ void MpgSample(void)
     {
         mpgLive=mpgArmed=0;
         MpgDiscard(pos);
+        MpgLog(10);
         return;
     }
     /* 1051 en bajo es paro. 1054, 1055 y 1052 son el selector de factor. */
-    if(!ReadBit(MPG_STOP)) { mpgArmed=0; MpgDiscard(pos); return; }
+    if(!ReadBit(MPG_STOP)) { mpgArmed=0; MpgDiscard(pos); MpgLog(11); return; }
     mpgArmed=1;
     if(x+y+z+a!=1 || one+ten+hundred!=1)
     {
         MpgDiscard(pos);
+        MpgLog(12);
         return;
     }
     if(x) axis=X;
@@ -85,28 +122,30 @@ void MpgSample(void)
     if(axis==A) scale=scale/10.0;
     if(axis<0 || scale==0 || !chan[axis].Enable)
     {
-        mpgArmed=0; MpgDiscard(pos); return;
+        mpgArmed=0; MpgDiscard(pos); MpgLog(13); return;
     }
     if(axis!=mpgAxis || scale!=mpgScale)
     {
         MpgDiscard(pos);
-        if(CheckDone(axis)!=1) return;
+        if(CheckDone(axis)!=1) { MpgLog(15); return; }
         mpgAxis=axis;mpgScale=scale;
+        MpgLog(14);
         return;  /* No transferir el incremento del selector anterior. */
     }
     if(MpgBlocked() || !ReadBit(MPG_STOP) || HQ_CANCEL!=mpgCancel ||
        !chan[axis].Enable)
     {
-        mpgArmed=0; MpgDiscard(pos); return;
+        mpgArmed=0; MpgDiscard(pos); MpgLog(MpgWhy()?MpgWhy():13); return;
     }
     SetBit(PIN_ON);
     if(delta!=0)
     {
         if(!mpgMoving)
         {
-            if(CheckDone(axis)!=1) { MpgDiscard(pos); return; }
+            if(CheckDone(axis)!=1) { MpgDiscard(pos); MpgLog(15); return; }
             mpgTarget=chan[axis].Dest;
         }
+        MpgLog(17);
         mpgTarget+=delta*scale;
         mpgLast=now;
         mpgMoving=1;
@@ -270,6 +309,7 @@ int main(void)
     mpgLive=mpgArmed=0;
     MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
     printf("MPG " HQ_RELEASE " T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
+    printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 home/aviso 6 aux/halt 7 trabajo 8 ch5 9 cancel 10 tick 11 paro 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
     for(;;)
     {
         WaitNextTimeSlice();
@@ -277,8 +317,13 @@ int main(void)
         {
             mpgLive=mpgArmed=0;
             MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
+            MpgLog(16);
         }
-        else MpgSample();
+        else
+        {
+            MpgSample();
+            if(mpgAxis>=0 && !mpgMoving) MpgLog(0);
+        }
     }
     return 0;
 }
