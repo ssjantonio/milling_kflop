@@ -8,14 +8,13 @@
 #define MPG_INPUT_AXIS 5
 #define TAU 0.08
 #define FINAL_TIME 1.0
-/* 1051 es el paro del mando: 0 = paro activo, 1 = libre.
- * 1054 es el pulsador que hay que mantener presionado para mover. */
+/* 1051 es el paro del mando: 0 = paro activo, 1 = libre. */
 #define MPG_STOP 1051
-#define MPG_HOLD 1054
 #define SELECTX 1053
 #define SELECTY 1049
 #define SELECTZ 1050
 #define SELECTA 1048
+#define FACTOR1 1054
 #define FACTOR10 1055
 #define FACTOR100 1052
 #define PIN_ON 44
@@ -50,7 +49,7 @@ void MpgSample(void)
     double delta=pos-mpgPos,scale=0;
     int axis=-1,tick=HQ_TICK;
     int x=ReadBit(SELECTX),y=ReadBit(SELECTY),z=ReadBit(SELECTZ),a=ReadBit(SELECTA);
-    int ten=ReadBit(FACTOR10),hundred=ReadBit(FACTOR100);
+    int one=ReadBit(FACTOR1),ten=ReadBit(FACTOR10),hundred=ReadBit(FACTOR100);
     mpgPos=pos;
     if(MpgBlocked() || mpgCancel!=HQ_CANCEL)
     {
@@ -67,11 +66,10 @@ void MpgSample(void)
         MpgDiscard(pos);
         return;
     }
-    /* 1051 en bajo es paro. 1054 tiene que estar presionado.
-     * Sin 1055 ni 1052 el factor es 1. 1055 es 10. 1052 es 100. */
-    if(!ReadBit(MPG_STOP) || !ReadBit(MPG_HOLD)) { mpgArmed=0; MpgDiscard(pos); return; }
+    /* 1051 en bajo es paro. 1054, 1055 y 1052 son el selector de factor. */
+    if(!ReadBit(MPG_STOP)) { mpgArmed=0; MpgDiscard(pos); return; }
     mpgArmed=1;
-    if(x+y+z+a!=1 || (ten && hundred))
+    if(x+y+z+a!=1 || one+ten+hundred!=1)
     {
         MpgDiscard(pos);
         return;
@@ -80,9 +78,9 @@ void MpgSample(void)
     else if(y) axis=Y;
     else if(z) axis=Z;
     else if(a) axis=A;
-    if(hundred) scale=50;
+    if(one) scale=2;
     else if(ten) scale=10;
-    else scale=2;
+    else scale=50;
     if(axis==Z) scale=2;
     if(axis==A) scale=scale/10.0;
     if(axis<0 || scale==0 || !chan[axis].Enable)
@@ -96,8 +94,8 @@ void MpgSample(void)
         mpgAxis=axis;mpgScale=scale;
         return;  /* No transferir el incremento del selector anterior. */
     }
-    if(MpgBlocked() || !ReadBit(MPG_STOP) || !ReadBit(MPG_HOLD) ||
-       HQ_CANCEL!=mpgCancel || !chan[axis].Enable)
+    if(MpgBlocked() || !ReadBit(MPG_STOP) || HQ_CANCEL!=mpgCancel ||
+       !chan[axis].Enable)
     {
         mpgArmed=0; MpgDiscard(pos); return;
     }
@@ -157,7 +155,7 @@ int Idle35(void)
        ReadBit(54) || ReadBit(TOOL_CHANGE_BTN) || ReadBit(CYCLESTARTBIT) ||
        ReadBit(FEEDHOLDBIT) || ReadBit(RUN_CONVEYOR) || ReadBit(RUN_SOLUBLE) ||
        ReadBit(48) || ReadBit(49) || ReadBit(50) || ReadBit(53) ||
-       !ReadBit(MPG_STOP) || ReadBit(MPG_HOLD) || ReadBit(1048) || ReadBit(1049) ||
+       !ReadBit(MPG_STOP) || ReadBit(1048) || ReadBit(1049) ||
        ReadBit(1050) || ReadBit(1053) || mpgMoving) return 0;
     if((HQ_MAIL && HQ_MAIL!=1 && HQ_MAIL!=2) ||
        (HQ_AUX && !M109_RESERVED(HQ_AUX))) return 0;
@@ -271,7 +269,7 @@ int main(void)
     mpgCancel=HQ_CANCEL;
     mpgLive=mpgArmed=0;
     MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
-    printf("MPG " HQ_RELEASE " T2 canal 5. 1051=0 paro. Mantener 1054 para mover.\n");
+    printf("MPG " HQ_RELEASE " T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
     for(;;)
     {
         WaitNextTimeSlice();
