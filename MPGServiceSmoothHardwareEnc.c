@@ -44,18 +44,32 @@ int MpgBlocked(void)
     return MpgWhy()!=0;
 }
 
+/* CheckDone=1 es reposo. MoveExp deja CheckDone en 0 aunque el eje
+ * ya este quieto. pcoeff nulo tambien indica trayectoria terminada. */
+int MpgDone(int axis)
+{
+    int done;
+    if(axis<0 || axis>3 || !chan[axis].Enable) return 0;
+    done=CheckDone(axis);
+    if(done==1) return 1;
+    if(done<0) return 0;
+    if(!chan[axis].pcoeff) return 1;
+    if(chan[axis].LastMotionType==LAST_MOTION_EXP) return 1;
+    return 0;
+}
+
 /* Imprime solo si cambia el veto o algun bit del mando. */
 void MpgLog(int why)
 {
-    int bits=ReadBit(MPG_STOP)+(ReadBit(FACTOR1)<<1)+(ReadBit(FACTOR10)<<2)+
-        (ReadBit(FACTOR100)<<3)+(ReadBit(SELECTX)<<4)+(ReadBit(SELECTY)<<5)+
-        (ReadBit(SELECTZ)<<6)+(ReadBit(SELECTA)<<7);
+    int stop=ReadBit(MPG_STOP),f1=ReadBit(FACTOR1),f10=ReadBit(FACTOR10);
+    int f100=ReadBit(FACTOR100),sx=ReadBit(SELECTX),sy=ReadBit(SELECTY);
+    int sz=ReadBit(SELECTZ),sa=ReadBit(SELECTA);
+    int bits=stop+(f1<<1)+(f10<<2)+(f100<<3)+(sx<<4)+(sy<<5)+(sz<<6)+(sa<<7);
     if(why==mpgLogWhy && bits==mpgLogBits) return;
     mpgLogWhy=why; mpgLogBits=bits;
     /* TCC67 admite como maximo 10 parametros por llamada. */
     printf("MPG d=%d 1051=%d 1054=%d 1055=%d 1052=%d X=%d Y=%d Z=%d A=%d\n",
-        why,ReadBit(MPG_STOP),ReadBit(FACTOR1),ReadBit(FACTOR10),ReadBit(FACTOR100),
-        ReadBit(SELECTX),ReadBit(SELECTY),ReadBit(SELECTZ),ReadBit(SELECTA));
+        why,stop,f1,f10,f100,sx,sy,sz,sa);
     printf("MPG ch5=%d p5=%d en=%d%d%d%d r=%d L=%d n=%d\n",
         chan[5].Enable,(int)chan[5].Position,
         chan[0].Enable,chan[1].Enable,chan[2].Enable,chan[3].Enable,
@@ -63,6 +77,17 @@ void MpgLog(int why)
     printf("MPG b=%d a=%d h=%d j=%d t=%d req=%d\n",
         HQ_BUSY,HQ_AUX,HQ_HALT,JOB_ACTIVE,
         persist.UserData[TOOL_STATE_VAR],W_REQUEST);
+    if(why==15)
+    {
+        printf("MPG done=%d%d%d%d pc=%d%d%d%d stop=%d\n",
+            CheckDone(0),CheckDone(1),CheckDone(2),CheckDone(3),
+            chan[0].pcoeff!=0,chan[1].pcoeff!=0,chan[2].pcoeff!=0,chan[3].pcoeff!=0,
+            CS0_StoppingState);
+        printf("MPG mt=%d%d%d%d xyzabc=%d buf=%d\n",
+            chan[0].LastMotionType,chan[1].LastMotionType,
+            chan[2].LastMotionType,chan[3].LastMotionType,
+            CheckDoneXYZABC(),CheckDoneBuf());
+    }
 }
 
 /* Desechar solo el destino local. No terminar con Move un destino de
@@ -127,7 +152,7 @@ void MpgSample(void)
     if(axis!=mpgAxis || scale!=mpgScale)
     {
         MpgDiscard(pos);
-        if(CheckDone(axis)!=1) { MpgLog(15); return; }
+        if(!MpgDone(axis)) { MpgLog(15); return; }
         mpgAxis=axis;mpgScale=scale;
         MpgLog(14);
         return;  /* No transferir el incremento del selector anterior. */
@@ -142,7 +167,7 @@ void MpgSample(void)
     {
         if(!mpgMoving)
         {
-            if(CheckDone(axis)!=1) { MpgDiscard(pos); MpgLog(15); return; }
+            if(!MpgDone(axis)) { MpgDiscard(pos); MpgLog(15); return; }
             mpgTarget=chan[axis].Dest;
         }
         MpgLog(17);
@@ -309,7 +334,9 @@ int main(void)
     mpgLive=mpgArmed=0;
     MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
     printf("MPG " HQ_RELEASE " T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
-    printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 home/aviso 6 aux/halt 7 trabajo 8 ch5 9 cancel 10 tick 11 paro 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
+    printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 aviso\n");
+    printf("MPG d: 6 aux 7 trabajo 8 ch5 9 cancel 10 tick 11 paro\n");
+    printf("MPG d: 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
     for(;;)
     {
         WaitNextTimeSlice();
