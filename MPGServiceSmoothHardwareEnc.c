@@ -65,12 +65,13 @@ void MpgSample(void)
         MpgDiscard(pos);
         return;
     }
-    /* 1051=0 indica paro local. Descartar incrementos acumulados.
-     * Tras bloqueo o paro, observar el mando sin eje seleccionado con
-     * 1051 libre. Soltar el paro con un eje elegido no arma el volante. */
+    /* 1051 alto = mando habilitado. 1051 bajo = paro del volante.
+     * Mientras el paro este activo se descartan los conteos. Al soltarlo
+     * se acepta el eje ya elegido. No hace falta pasar el selector por
+     * cero ni volver a lanzar INIT. */
     if(!ReadBit(ENABLE_MPG)) { mpgArmed=0; MpgDiscard(pos); return; }
-    if(x+y+z+a==0) { mpgArmed=1; MpgDiscard(pos); return; }
-    if(!mpgArmed || x+y+z+a!=1 || one+ten+hundred>1)
+    mpgArmed=1;
+    if(x+y+z+a!=1 || one+ten+hundred>1)
     {
         MpgDiscard(pos);
         return;
@@ -270,7 +271,7 @@ int main(void)
     mpgCancel=HQ_CANCEL;
     mpgLive=mpgArmed=0;
     MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
-    printf("MPG " HQ_RELEASE " T2 canal 5. Requiere INIT y mando en reposo.\n");
+    printf("MPG " HQ_RELEASE " T2 canal 5. 1051=1 habilita. 1051=0 es paro del mando.\n");
     for(;;)
     {
         WaitNextTimeSlice();
