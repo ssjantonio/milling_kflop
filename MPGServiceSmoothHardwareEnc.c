@@ -4,7 +4,7 @@
  * Incluye observacion pasiva de XYZ y A para la recarga de T1.
  * No habilitar ni poner a cero ejes desde este servicio.
  * Sin HOME, frena XYZ si la consigna va al cero local.
- * Publica bits 1200..1214 y textos de pantalla. Solo informa. */
+ * Publica bits 168..183 y textos de pantalla. Solo informa. */
 #include "KMotionDef.h"
 #include "MySpindleDefs.h"
 #define MPG_INPUT_AXIS 5
@@ -354,12 +354,15 @@ int Observe35(void)
 
 /* Publicacion de estado para la pantalla. No mueve ejes ni cambia
  * permisos. Un LED encendido no autoriza ninguna orden. */
+int scrBits;
 int scrInitTick,scrRpmTick,scrQuietPulse,scrQuietTrack,scrQuietReady;
 double scrInitTime,scrRpmTime,scrQuietPos,scrQuietSince,scrQuietSample;
 
 void ScrBit(int bit,int on)
 {
-    if(on) SetBit(bit); else ClearBit(bit);
+    /* Solo memoria local. PublishScreen escribe la palabra completa. */
+    int mask=1<<(bit-SCR_BIT_INIT);
+    if(on) scrBits|=mask; else scrBits&=~mask;
 }
 
 void ScrCopy(int word,char *s)
@@ -463,6 +466,8 @@ void PublishScreen(void)
     ScrBit(SCR_BIT_UNVER,unver);
     ScrBit(SCR_BIT_TOOL,persist.UserData[TOOL_STATE_VAR]!=T_IDLE);
     ScrBit(SCR_BIT_JOB,JOB_ACTIVE || ReadBit(CYCLESTARTBIT));
+    ScrBit(SCR_BIT_LIVE,1);
+    SCR_BITS_OUT=(short)scrBits;
     if(rpmLive) ScrInt(SCR_VAR_RPM,SCR_WORD_RPM,(int)RPM_VALUE);
     else ScrText(SCR_VAR_RPM,SCR_WORD_RPM,"---");
     ScrInt(SCR_VAR_S,SCR_WORD_S,(int)(HQ_FLOAT(SPEEDVAR)+0.5));
@@ -473,13 +478,13 @@ void PublishScreen(void)
 
 void ResetScreen(void)
 {
-    int i;
     scrInitTick=HQ_TICK;
     scrRpmTick=HQ_RPM_TICK;
     scrInitTime=scrRpmTime=scrQuietSample=Time_sec();
     scrQuietPulse=scrQuietTrack=scrQuietReady=0;
     scrQuietPos=chan[SPINDLE_AXIS].Position;
-    for(i=SCR_BIT_INIT;i<=SCR_BIT_JOB;i++) ClearBit(i);
+    scrBits=0;
+    SCR_BITS_OUT=0;
     persist.UserData[SCR_VAR_RPM]=0;
     persist.UserData[SCR_VAR_S]=0;
     persist.UserData[SCR_VAR_BASE]=0;
@@ -500,7 +505,7 @@ int main(void)
     printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 aviso\n");
     printf("MPG d: 6 aux 7 trabajo 8 ch5 9 cancel 10 tick 11 paro\n");
     printf("MPG d: 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
-    printf("Pantalla bits 1200-1214. Textos persist 108-112.\n");
+    printf("Pantalla bits 168-183. Textos persist 108-112.\n");
     for(;;)
     {
         WaitNextTimeSlice();

@@ -209,22 +209,27 @@ typedef struct {
 #define HQ_REFERENCED persist.UserData[196]
 #define HQ_VFD_ERROR persist.UserData[197]
 /* Pantalla Custom. Solo T2 publica estos bits e indices.
- * 108..112 son punteros de gather para DROLabel; no son consignas. */
-#define SCR_BIT_INIT 1200
-#define SCR_BIT_REF 1201
-#define SCR_BIT_PARK 1202
-#define SCR_BIT_HOME 1203
-#define SCR_BIT_STOP 1204
-#define SCR_BIT_SPIN 1205
-#define SCR_BIT_AXES 1206
-#define SCR_BIT_RPM 1207
-#define SCR_BIT_ALARM 1208
-#define SCR_BIT_READY 1209
-#define SCR_BIT_MPG 1210
-#define SCR_BIT_BRAKE 1211
-#define SCR_BIT_UNVER 1212
-#define SCR_BIT_TOOL 1213
-#define SCR_BIT_JOB 1214
+ * 108..112 son punteros de gather para DROLabel; no son consignas.
+ * KMotionCNC 5.3.5 no lee bien los bits desde 1056. 168..183 son la mitad
+ * alta de VirtualBits, libre sin placa KStep. Escribir solo esos 16 bits:
+ * la mitad baja contiene las salidas 48..63. */
+#define SCR_BITS_OUT (((volatile short *)&VirtualBits)[1])
+#define SCR_BIT_INIT 168
+#define SCR_BIT_REF 169
+#define SCR_BIT_PARK 170
+#define SCR_BIT_HOME 171
+#define SCR_BIT_STOP 172
+#define SCR_BIT_SPIN 173
+#define SCR_BIT_AXES 174
+#define SCR_BIT_RPM 175
+#define SCR_BIT_ALARM 176
+#define SCR_BIT_READY 177
+#define SCR_BIT_MPG 178
+#define SCR_BIT_BRAKE 179
+#define SCR_BIT_UNVER 180
+#define SCR_BIT_TOOL 181
+#define SCR_BIT_JOB 182
+#define SCR_BIT_LIVE 183
 #define SCR_VAR_RPM 108
 #define SCR_VAR_S 109
 #define SCR_VAR_BASE 110
