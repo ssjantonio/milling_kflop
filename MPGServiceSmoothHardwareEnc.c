@@ -92,10 +92,23 @@ void MpgLog(int why)
     }
 }
 
-/* Desechar solo el destino local. No terminar con Move un destino de
+/* MoveExp no termina solo. Si se abandona, el eje vuelve a ese destino
+ * al acabar un G0 o G1. Frenar donde este, sin completar el recorrido.
+ * Si otra orden independiente ya tomo el eje, como HOME, no tocarlo. */
+void MpgEndExp(void)
+{
+    int axis=mpgAxis;
+    if(mpgMoving==0 || axis<0 || axis>3) return;
+    mpgMoving=0;
+    if(chan[axis].Enable && chan[axis].pcoeff!=0 &&
+       chan[axis].LastMotionType==LAST_MOTION_EXP) Jog(axis,0);
+}
+
+/* Desechar el destino local. No terminar con Move un destino de
  * antes de la emergencia, ni ordenar paradas de ejes que ya usa HOME. */
 void MpgDiscard(double pos)
 {
+    MpgEndExp();
     mpgMoving=0;
     mpgAxis=-1;
     mpgTarget=0;
