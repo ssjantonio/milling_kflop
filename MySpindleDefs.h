@@ -208,6 +208,33 @@ typedef struct {
 #define HQ_HALT persist.UserData[195]
 #define HQ_REFERENCED persist.UserData[196]
 #define HQ_VFD_ERROR persist.UserData[197]
+/* Pantalla Custom. Solo T2 publica estos bits e indices.
+ * 108..112 son punteros de gather para DROLabel; no son consignas. */
+#define SCR_BIT_INIT 1200
+#define SCR_BIT_REF 1201
+#define SCR_BIT_PARK 1202
+#define SCR_BIT_HOME 1203
+#define SCR_BIT_STOP 1204
+#define SCR_BIT_SPIN 1205
+#define SCR_BIT_AXES 1206
+#define SCR_BIT_RPM 1207
+#define SCR_BIT_ALARM 1208
+#define SCR_BIT_READY 1209
+#define SCR_BIT_MPG 1210
+#define SCR_BIT_BRAKE 1211
+#define SCR_BIT_UNVER 1212
+#define SCR_BIT_TOOL 1213
+#define SCR_BIT_JOB 1214
+#define SCR_VAR_RPM 108
+#define SCR_VAR_S 109
+#define SCR_VAR_BASE 110
+#define SCR_VAR_ALARM 111
+#define SCR_VAR_SPIN 112
+#define SCR_WORD_RPM (MAX_GATHER_DATA*2-400)
+#define SCR_WORD_S (MAX_GATHER_DATA*2-380)
+#define SCR_WORD_BASE (MAX_GATHER_DATA*2-360)
+#define SCR_WORD_ALARM (MAX_GATHER_DATA*2-340)
+#define SCR_WORD_SPIN (MAX_GATHER_DATA*2-320)
 #define HQ_NEXT(x) (((x)&0x3fffffff)+1)
 #define T_ERROR 100
 #define AXIS_ATC 4
@@ -233,9 +260,10 @@ typedef struct {
 #define TMP 10
 #define XY_MM 320.0
 #define Z_MM 160.0
-#define MAX_RPM 2850
+#define MAX_RPM 3000
 /* La base de placa a 120 Hz tambien limita S. No sustituye el limite
- * mecanico admisible de la herramienta y del conjunto de transmision. */
+ * mecanico admisible de la herramienta y del conjunto de transmision.
+ * 3000 RPM es el fondo de escala de II-H a 10 V / 120 Hz. */
 /* Alarma operativa 24: consigna fuera de la ventana de la marcha. */
 #define RPM_OVER_BASE 24
 #define M109_T6 106

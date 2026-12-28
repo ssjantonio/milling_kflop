@@ -1,4 +1,5 @@
-/* v2.8.40-S8. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+/* v2.8.40-S9. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+ * S9 sube MAX_RPM a 3000. El PID puede pedir 10 V con base 3000.
  * S8 calibra el PWM alto con 9.09 V internos = 8.64 V de borne y 12.15 V = 10 V.
  * S7 abre la escala PWM por encima de 7.50 V. S750-S2000 conservan 1.92/2.45.
  * S6 regula con PID desde el inicio de RUN. La consigna interna sube en rampa.
@@ -439,7 +440,7 @@ int main(void)
     ResetPidRPM();
     if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(Time_sec(),RPM_START_RUN);
     else PwmOff(Time_sec());
-    printf("Lector RPM 2.8.40-S8 D20 canal 7, contador [192], float [199].\n");
+    printf("Lector RPM 2.8.40-S9 D20 canal 7, contador [192], float [199].\n");
     for(;;)
     {
         WaitNextTimeSlice();

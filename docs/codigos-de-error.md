@@ -32,7 +32,7 @@ Códigos: 3, 8, 9, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23.
 | Código | Nombre | Quién lo emite | Significado | Ejes |
 |---|---|---|---|---|
 | 0 | Sin pendiente | — | T1 ya consumió `[197]` | — |
-| 1 | S fuera de rango | Macro husillo | S no está en 0…2850 | No |
+| 1 | S fuera de rango | Macro husillo | S no está en 0…3000 | No |
 | 2 | Orden rechazada A2 | Macro husillo | Ver `A2 motivo=` en consola | No |
 | 3 | Sin muestra nueva | T3 / `FreshRPM` | `[192]` quieto ≥ 0,5 s | Sí |
 | 4 | Inversión sin reposo | M3/M4 | Cambio de sentido con RUN o \|RPM\| > 10 | No |
@@ -55,7 +55,7 @@ Códigos: 3, 8, 9, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23.
 | 21 | Sin pulso INIT | T3 | T1 no late o `[180]` ≠ 21804 | Sí |
 | 22 | RUN al cargar T3 | T3 al arrancar | 62 ya estaba alto | Sí |
 | 23 | Configuración canal 7 | T3 / `FreshRPM` | Encoder 7 mal configurado | Sí |
-| 24 | S fuera de la marcha | Macro / T3 | S fuera de 0,15×base … min(base, 2850) | No |
+| 24 | S fuera de la marcha | Macro / T3 | S fuera de 0,15×base … min(base, 3000) | No |
 
 Tolerancias de confirmación: 5 % de la S ordenada, con piso de 30 RPM; 3 muestras consecutivas; plazo 20 s. Cada orden reinicia ese plazo.
 

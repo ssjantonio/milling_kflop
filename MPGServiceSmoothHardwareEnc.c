@@ -3,7 +3,8 @@
  * de mando se interpreta activa en alto. Sin acceso al buzon de PC.
  * Incluye observacion pasiva de XYZ y A para la recarga de T1.
  * No habilitar ni poner a cero ejes desde este servicio.
- * Sin HOME, frena XYZ si la consigna va al cero local. */
+ * Sin HOME, frena XYZ si la consigna va al cero local.
+ * Publica bits 1200..1214 y textos de pantalla. Solo informa. */
 #include "KMotionDef.h"
 #include "MySpindleDefs.h"
 #define MPG_INPUT_AXIS 5
@@ -351,10 +352,146 @@ int Observe35(void)
     return gap;
 }
 
+/* Publicacion de estado para la pantalla. No mueve ejes ni cambia
+ * permisos. Un LED encendido no autoriza ninguna orden. */
+int scrInitTick,scrRpmTick,scrQuietPulse,scrQuietTrack,scrQuietReady;
+double scrInitTime,scrRpmTime,scrQuietPos,scrQuietSince,scrQuietSample;
+
+void ScrBit(int bit,int on)
+{
+    if(on) SetBit(bit); else ClearBit(bit);
+}
+
+void ScrCopy(int word,char *s)
+{
+    char *p=(char *)gather_buffer+word*sizeof(int);
+    do { *p++=*s++; } while(s[-1]);
+}
+
+void ScrText(int var,int word,char *s)
+{
+    ScrCopy(word,s);
+    persist.UserData[var]=word;
+}
+
+void ScrInt(int var,int word,int value)
+{
+    char t[16];
+    sprintf(t,"%d",value);
+    ScrText(var,word,t);
+}
+
+int ScrInitLive(double now)
+{
+    int tick=HQ_TICK;
+    if(tick!=scrInitTick) { scrInitTick=tick; scrInitTime=now; }
+    return HQ_READY==HQ_VERSION && now-scrInitTime<HQ_WATCH;
+}
+
+int ScrRpmLive(double now)
+{
+    int tick=HQ_RPM_TICK;
+    if(tick!=scrRpmTick) { scrRpmTick=tick; scrRpmTime=now; }
+    return RPM_TAGGED(tick) && now-scrRpmTime<HQ_RPM_S &&
+           chan[SPINDLE_AXIS].Enable && ENCODER7_CONFIG_OK &&
+           !RPM_WORD_INVALID(RPM_RAW);
+}
+
+void ScrQuiet(double now,int rpmLive)
+{
+    double pos=chan[SPINDLE_AXIS].Position;
+    if(!rpmLive || RPM_FUERA_REPOSO || ReadBit(BIT_SPINDLE_RUN) ||
+       pos!=scrQuietPos || now-scrQuietSample>HQ_RPM_S)
+    {
+        scrQuietTrack=scrQuietReady=0;
+        scrQuietPos=pos;
+    }
+    if(scrQuietPulse==HQ_RPM_TICK) return;
+    scrQuietPulse=HQ_RPM_TICK;
+    scrQuietSample=now;
+    if(!rpmLive || RPM_FUERA_REPOSO || ReadBit(BIT_SPINDLE_RUN)) return;
+    if(!scrQuietTrack) { scrQuietSince=now; scrQuietTrack=1; }
+    scrQuietReady=(now-scrQuietSince>=DRAWBAR_QUIET_S);
+}
+
+int ScrPark(void)
+{
+    if(HQ_REFERENCED!=1) return 0;
+    if(!chan[X].Enable || !chan[Y].Enable || !chan[Z].Enable) return 0;
+    if(fast_fabs(chan[X].Position-8*8128)>320) return 0;
+    if(fast_fabs(chan[Y].Position-3*8128)>320) return 0;
+    if(fast_fabs(chan[Z].Position)>160) return 0;
+    return 1;
+}
+
+void PublishScreen(void)
+{
+    double now=Time_sec();
+    int initLive=ScrInitLive(now);
+    int rpmLive=ScrRpmLive(now);
+    int rpmFault=!rpmLive;
+    int axes=chan[X].Enable && chan[Y].Enable && chan[Z].Enable;
+    int home=HQ_BUSY==1;
+    int stopped,spinning,braking,unver;
+    int alarm,ready;
+    char *husillo;
+    ScrQuiet(now,rpmLive);
+    unver=!rpmLive;
+    spinning=rpmLive && ReadBit(BIT_SPINDLE_RUN);
+    stopped=rpmLive && !ReadBit(BIT_SPINDLE_RUN) && scrQuietReady;
+    braking=rpmLive && !spinning && !stopped;
+    if(unver) husillo="NO VERIFICADO";
+    else if(spinning) husillo="GIRANDO";
+    else if(braking) husillo="FRENANDO";
+    else husillo="DETENIDO";
+    alarm=ReadBit(ESTOP) || HQ_LOCK || HQ_VFD_ERROR || ReadBit(SPINDLE_FAIL) ||
+          HQ_HALT || HQ_NOTICE || rpmFault;
+    ready=initLive && HQ_REFERENCED==1 && axes && !ReadBit(ESTOP) &&
+          !HQ_LOCK && !HQ_VFD_ERROR && !ReadBit(SPINDLE_FAIL) && !HQ_HALT;
+    ScrBit(SCR_BIT_INIT,initLive);
+    ScrBit(SCR_BIT_REF,HQ_REFERENCED==1);
+    ScrBit(SCR_BIT_PARK,ScrPark());
+    ScrBit(SCR_BIT_HOME,home);
+    ScrBit(SCR_BIT_STOP,stopped);
+    ScrBit(SCR_BIT_SPIN,spinning);
+    ScrBit(SCR_BIT_AXES,axes);
+    ScrBit(SCR_BIT_RPM,rpmFault);
+    ScrBit(SCR_BIT_ALARM,alarm);
+    ScrBit(SCR_BIT_READY,ready);
+    ScrBit(SCR_BIT_MPG,ReadBit(MPG_STOP));
+    ScrBit(SCR_BIT_BRAKE,braking);
+    ScrBit(SCR_BIT_UNVER,unver);
+    ScrBit(SCR_BIT_TOOL,persist.UserData[TOOL_STATE_VAR]!=T_IDLE);
+    ScrBit(SCR_BIT_JOB,JOB_ACTIVE || ReadBit(CYCLESTARTBIT));
+    if(rpmLive) ScrInt(SCR_VAR_RPM,SCR_WORD_RPM,(int)RPM_VALUE);
+    else ScrText(SCR_VAR_RPM,SCR_WORD_RPM,"---");
+    ScrInt(SCR_VAR_S,SCR_WORD_S,(int)(HQ_FLOAT(SPEEDVAR)+0.5));
+    ScrInt(SCR_VAR_BASE,SCR_WORD_BASE,(int)(HQ_FLOAT(SETTED_SPEEDVAR)+0.5));
+    ScrInt(SCR_VAR_ALARM,SCR_WORD_ALARM,HQ_VFD_ERROR);
+    ScrText(SCR_VAR_SPIN,SCR_WORD_SPIN,husillo);
+}
+
+void ResetScreen(void)
+{
+    int i;
+    scrInitTick=HQ_TICK;
+    scrRpmTick=HQ_RPM_TICK;
+    scrInitTime=scrRpmTime=scrQuietSample=Time_sec();
+    scrQuietPulse=scrQuietTrack=scrQuietReady=0;
+    scrQuietPos=chan[SPINDLE_AXIS].Position;
+    for(i=SCR_BIT_INIT;i<=SCR_BIT_JOB;i++) ClearBit(i);
+    persist.UserData[SCR_VAR_RPM]=0;
+    persist.UserData[SCR_VAR_S]=0;
+    persist.UserData[SCR_VAR_BASE]=0;
+    persist.UserData[SCR_VAR_ALARM]=0;
+    persist.UserData[SCR_VAR_SPIN]=0;
+}
+
 
 int main(void)
 {
     ResetWatch35();
+    ResetScreen();
     mpgTick=HQ_TICK;
     mpgCancel=HQ_CANCEL;
     mpgLive=mpgArmed=0;
@@ -363,6 +500,7 @@ int main(void)
     printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 aviso\n");
     printf("MPG d: 6 aux 7 trabajo 8 ch5 9 cancel 10 tick 11 paro\n");
     printf("MPG d: 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
+    printf("Pantalla bits 1200-1214. Textos persist 108-112.\n");
     for(;;)
     {
         WaitNextTimeSlice();
@@ -378,6 +516,7 @@ int main(void)
             if(mpgAxis>=0 && !mpgMoving) MpgLog(0);
         }
         VetoCeroSinHome();
+        PublishScreen();
     }
     return 0;
 }

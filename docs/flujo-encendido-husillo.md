@@ -26,7 +26,7 @@ Sin esto, M3/M4 se rechazan o T3 no aplica tensión.
 3. Canal 7 habilitado, encoder 7 configurado (`ENCODER7_CONFIG_OK`).
 4. T3 vivo: `[192]` con firma `1640000000…1640999999` y avance al menos cada 0,5 s.
 5. Base M109 válida: `[99]` entre **190 y 3000 RPM**. Sin base no hay valor por defecto.
-6. S dentro de la ventana de la marcha: `0,15 × base ≤ S ≤ min(base, 2850)`.
+6. S dentro de la ventana de la marcha: `0,15 × base ≤ S ≤ min(base, 3000)`.
 7. Tirante en mando de sujeción: salida **54 = 0**. El software no mide la fuerza del resorte.
 8. Variador sin fallo: entrada **1039 = 0**.
 9. Cambio de herramienta en reposo: `[8] = 0`.
@@ -62,7 +62,7 @@ Constantes: `KP=3`, `KI=0,5`, `KD=0,6`, periodo PID **15 ms**, PWM `R=120 Ω`, `
 `SpindleJog.c` → `SpindleCommand(0)`.
 
 1. Lee S desde `[113]`.
-2. Si S está fuera de `0…2850`, alarma **1**.
+2. Si S está fuera de `0…3000`, alarma **1**.
 3. Si S = 0: quita RUN 62, pone `[97]=0` y `[98]=0`. Equivale a paro de consigna, no a M5 completo: M5 también quita aire 55.
 4. Si la base `[99]` es inválida: borra `[97]` y alarma **16**.
 5. Si S no cabe en la ventana de la marcha: alarma **24**.
@@ -82,7 +82,7 @@ Un S positivo con el husillo ya en marcha guarda la nueva consigna y entra en un
 
 | Orden | Condición | Resultado |
 |---|---|---|
-| 1 | S fuera de 0…2850 | Alarma 1. Quita 62/63, `[97]=0` |
+| 1 | S fuera de 0…3000 | Alarma 1. Quita 62/63, `[97]=0` |
 | 2 | Base `[99]` fuera de 190…3000 | Borra `[97]`. Alarma 16 |
 | 3 | S fuera de la ventana de marcha | Alarma 24 |
 | 4 | `[194]` = 105 o 106 | Rechazo A2, alarma 2 |
@@ -182,12 +182,12 @@ Bucle residente, cada turno de KFLOP.
 5. Si HOME/`[182]` y RUN: quita RUN. El HOME no admite giro.
 6. Si RUN = 0: PWM 0 V, borra integral y derivada.
 7. Si RUN = 1, condiciones de marcha:
-   - 1039, ESTOP, bloqueo, INIT ausente, canal 7 apagado, base inválida o S fuera de 0…2850 → paro, alarma 15 u 8.
+   - 1039, ESTOP, bloqueo, INIT ausente, canal 7 apagado, base inválida o S fuera de 0…3000 → paro, alarma 15 u 8.
    - S fuera de la ventana de la marcha → alarma 24.
 8. En muestra fresca calcula el PID:
    - `error = S − |RPM|`
    - `salida = S + 3×error + 0,6×Δerror + 0,5×integral`
-   - satura a `0…min(base, 2850)`
+   - satura a `0…min(base, 3000)`
    - `Vref = salida × 10 / base`, tope 10 V
 9. PWM por área: 59 carga el RC, 60 lo descarga. Sin demanda, 0 V.
 
@@ -293,7 +293,7 @@ flowchart TD
 
 | Código | Significado | ¿T1 bloquea ejes? |
 |---|---|---|
-| 1 | S fuera de 0…2850 | No |
+| 1 | S fuera de 0…3000 | No |
 | 2 | Orden rechazada A2 | No |
 | 3 | Sin RPM nuevas en 0,5 s | Sí |
 | 4 | Inversión sin reposo | No |
@@ -331,5 +331,5 @@ flowchart TD
 Ejemplo con II-M, base 1700:
 
 - S mínima: `1700 × 1,5 / 10 = 255 RPM`
-- S máxima: `min(1700, 2850) = 1700 RPM`
+- S máxima: `min(1700, 3000) = 1700 RPM`
 - `S1000` → `Vnom = 1000 × 10 / 1700 ≈ 5,88 V` antes del PID
