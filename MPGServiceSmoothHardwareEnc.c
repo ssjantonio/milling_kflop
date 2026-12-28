@@ -405,7 +405,7 @@ void ScrQuiet(double now,int rpmLive)
 {
     double pos=chan[SPINDLE_AXIS].Position;
     if(!rpmLive || RPM_FUERA_REPOSO || ReadBit(BIT_SPINDLE_RUN) ||
-       pos!=scrQuietPos || now-scrQuietSample>HQ_RPM_S)
+       fast_fabs(pos-scrQuietPos)>DRAWBAR_QUIET_CNT || now-scrQuietSample>HQ_RPM_S)
     {
         scrQuietTrack=scrQuietReady=0;
         scrQuietPos=pos;

@@ -27,7 +27,9 @@ void ChangerFail(void)
 }
 
 /* El servicio solo espera mandos humanos con RUN quitado. El estado de
- * una orden de salida no acredita sujecion mecanica. */
+ * una orden de salida no acredita sujecion mecanica.
+ * Girar el husillo a mano para alinear la herramienta no cancela la
+ * espera. El reposo para soltar lo exige el boton en T1. */
 int WaitDrawbar(int level,int tool)
 {
     int pulse=HQ_RPM_TICK;
@@ -36,7 +38,7 @@ int WaitDrawbar(int level,int tool)
     {
         if(Cancelled() || CH_STATE!=T_WAIT_ON || CH_TOOL!=tool ||
            ReadBit(SPINDLECW_BIT) || ReadBit(SPINDLE_FAIL) ||
-           !RPM_TAGGED(HQ_RPM_TICK) || !chan[SPINDLE_AXIS].Enable || RPM_FUERA_REPOSO) return 0;
+           !RPM_TAGGED(HQ_RPM_TICK) || !chan[SPINDLE_AXIS].Enable || RPM_WORD_INVALID(RPM_RAW)) return 0;
         if(pulse!=HQ_RPM_TICK) { pulse=HQ_RPM_TICK; sample=Time_sec(); }
         if(Time_sec()-sample>=HQ_RPM_S) return 0;
         if(ReadBit(DRAWBAR_BIT_ON)==level) return 1;

@@ -74,7 +74,7 @@ int aviso20,modal20,permiso20,firstEnable34;
 #define IDYES 6
 #endif
 /* Filtro del pulsador local, sin efecto sobre los M directos del PC.
- * Exigir muestras nuevas y ausencia de cambios de posicion durante 0.5 s.
+ * Exigir muestras nuevas y desviacion de hasta DRAWBAR_QUIET_CNT cuentas en 0.5 s.
  * Un encoder inmovil o averiado no certifica parada mecanica. */
 int quietPulse=0, quietReady=0, quietTracking=0;
 double quietSince=0, quietPosition=0, quietSample=0;
@@ -87,7 +87,7 @@ void TrackDrawbarStop(double stamp)
 {
     double pos=chan[SPINDLE_AXIS].Position;
     if(SinReposo30() ||
-       pos!=quietPosition || stamp-quietSample>HQ_RPM_S)
+       fast_fabs(pos-quietPosition)>DRAWBAR_QUIET_CNT || stamp-quietSample>HQ_RPM_S)
     {
         quietTracking=quietReady=0;
         quietPosition=pos;

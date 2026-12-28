@@ -38,6 +38,10 @@
 #define DrawbarClampCommanded() (ReadBit(DRAWBAR_BIT_ON)==DRAWBAR_CLAMP_COMMAND)
 #define DrawbarReleaseRequested() (ReadBit(DRAWBAR_BIT_ON)!=DRAWBAR_CLAMP_COMMAND)
 #define DRAWBAR_QUIET_S 0.50
+/* Cuentas del canal 7 admitidas durante el reposo para soltar, medidas
+ * desde que empezo. 20 son 1.8 grados: tolera parpadeo y el toque de la
+ * mano. |RPM| < 1 se sigue exigiendo. */
+#define DRAWBAR_QUIET_CNT 20
 #define DRAWBAR_ALARM 11
 /* Salida reservada 56. Sin uso en el rearme. */
 #define BIT_LAMPARA 57

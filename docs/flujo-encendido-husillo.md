@@ -216,7 +216,7 @@ Si la alarma es operativa (1, 2, 4, 5, 6, 7, 10, 14, 16, 24):
 
 T1 no genera la tensión. Si T3 muere, T1 retira RUN al caducar el pulso RPM.
 
-Para liberar la herramienta, T1 exige 0,5 s de reposo observado: RPM = 0, encoder 7 quieto, RUN = 0, canal 7 vivo. RUN apagado no basta.
+Para liberar la herramienta, T1 exige 0,5 s de reposo observado: |RPM| < 1, encoder 7 sin desviarse más de 20 cuentas, RUN = 0, canal 7 vivo. RUN apagado no basta.
 
 ---
 
