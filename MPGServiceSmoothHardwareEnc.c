@@ -9,7 +9,9 @@
 #include "MySpindleDefs.h"
 #define MPG_INPUT_AXIS 5
 #define TAU 0.08
-#define FINAL_TIME 1.0
+/* Sin pulsos durante este tiempo se olvida lo que falte y el eje frena.
+ * Son 5 TAU: un clic aislado ya recorrio mas del 99 por ciento. */
+#define FINAL_TIME 0.4
 /* 1051 es el paro del mando: 0 = paro activo, 1 = libre. */
 #define MPG_STOP 1051
 #define SELECTX 1053
@@ -25,6 +27,15 @@
 int mpgTick,mpgLive,mpgArmed,mpgCancel,mpgAxis=-1,mpgMoving;
 double mpgSample,mpgLast,mpgTarget,mpgScale,mpgPos;
 int mpgLogWhy=-1,mpgLogBits=-1;
+/* Eje y destino del ultimo MoveExp propio. -1 = ya cerrado. */
+int mpgExpAxis=-1;
+double mpgExpDest,mpgDestPrev;
+/* Memoria interna del KFLOP 5.3.5 para reanudar ejes independientes tras
+ * un Feed Hold. No esta en KMotionDef.h. Indice = eje, por
+ * DefineCoordSystem(0,1,2,3). Revisar si se cambia de version. */
+typedef struct { double Dest; int Stopped; int Type; } STOP_COND;
+extern volatile STOP_COND StopConditions[8];
+extern volatile int CS0_StoppingBeingProcessed; /* parada aun sin publicar */
 
 /* 1 ready, 2 lock, 3 estop, 4 pausa/ciclo, 5 home/aviso, 6 aux/halt/vfd,
  * 7 trabajo, 8 canal 5, 0 libre. */
@@ -33,7 +44,8 @@ int MpgWhy(void)
     if(HQ_READY!=HQ_VERSION) return 1;
     if(HQ_LOCK) return 2;
     if(ReadBit(ESTOP)) return 3;
-    if(ReadBit(FEEDHOLDBIT) || ReadBit(CYCLESTARTBIT)) return 4;
+    /* En Feed Hold el KFLOP ignora MoveExp. No acumular pulsos. */
+    if(ReadBit(FEEDHOLDBIT) || ReadBit(CYCLESTARTBIT) || CS0_StoppingState) return 4;
     if(HQ_BUSY || HQ_NOTICE) return 5;
     if(HQ_AUX || HQ_HALT || HQ_VFD_ERROR) return 6;
     if(JOB_ACTIVE || persist.UserData[TOOL_STATE_VAR]!=T_IDLE) return 7;
@@ -92,16 +104,46 @@ void MpgLog(int why)
     }
 }
 
-/* MoveExp no termina solo. Si se abandona, el eje vuelve a ese destino
- * al acabar un G0 o G1. Frenar donde este, sin completar el recorrido.
+/* 1 si el canal sigue ejecutando un MoveExp. Copiar el puntero antes
+ * de usarlo: el servo puede anularlo en cualquier momento. */
+int MpgExpLive(int axis)
+{
+    TRIP_COEFF *q=chan[axis].pcoeff;
+    if(chan[axis].Enable==0 || q==0) return 0;
+    return q->trajectory_mode==TRAJECTORY_EXPONENTIAL;
+}
+
+/* Distancia desde la que MoveExp alcanza Vel respetando Accel. */
+double MpgLead(int axis)
+{
+    double v=chan[axis].Vel,a=chan[axis].Accel;
+    if(a<=0 || v<=a*TAU) return v*TAU;
+    return v*v/(2.0*a)+a*TAU*TAU/2.0;
+}
+
+/* MoveExp nunca termina solo: tras un G0 o G1 el eje vuelve a su destino.
+ * Jog a 0 lo cierra donde este. Nunca usar Move hacia un destino guardado.
+ * El KFLOP ignora Jog durante una parada: conservar el eje y repetir.
  * Si otra orden independiente ya tomo el eje, como HOME, no tocarlo. */
 void MpgEndExp(void)
 {
-    int axis=mpgAxis;
-    if(mpgMoving==0 || axis<0 || axis>3) return;
-    mpgMoving=0;
-    if(chan[axis].Enable && chan[axis].pcoeff!=0 &&
-       chan[axis].LastMotionType==LAST_MOTION_EXP) Jog(axis,0);
+    int axis=mpgExpAxis;
+    if(axis<0 || axis>3) return;
+    /* La parada guarda el destino antes de frenar el eje. Borrar solo el
+     * del volante: al reanudar no se completa. La pausa sigue activa. */
+    if(CS0_StoppingState && StopConditions[axis].Stopped!=0 &&
+       StopConditions[axis].Dest==mpgExpDest)
+        StopConditions[axis].Stopped=0;
+    if(chan[axis].Enable==0 || chan[axis].pcoeff==0 ||
+       chan[axis].LastMotionDest!=mpgExpDest)
+    {
+        /* Durante el inicio de la parada, esperar a que quede publicada. */
+        if(CS0_StoppingBeingProcessed) return;
+        if(CS0_StoppingState==0 || StopConditions[axis].Stopped==0) mpgExpAxis=-1;
+        return;
+    }
+    if(CS0_StoppingState || CS0_StoppingBeingProcessed || MpgExpLive(axis)==0) return;
+    Jog(axis,0);
 }
 
 /* Desechar el destino local. No terminar con Move un destino de
@@ -120,7 +162,7 @@ void MpgDiscard(double pos)
 void MpgSample(void)
 {
     double now=Time_sec(),pos=(int)chan[MPG_INPUT_AXIS].Position;
-    double delta=pos-mpgPos,scale=0;
+    double delta=pos-mpgPos,scale=0,destNow,lead;
     int axis=-1,tick=HQ_TICK;
     int x=ReadBit(SELECTX),y=ReadBit(SELECTY),z=ReadBit(SELECTZ),a=ReadBit(SELECTA);
     int one=ReadBit(FACTOR1),ten=ReadBit(FACTOR10),hundred=ReadBit(FACTOR100);
@@ -169,6 +211,7 @@ void MpgSample(void)
         MpgDiscard(pos);
         if(!MpgDone(axis)) { MpgLog(15); return; }
         mpgAxis=axis;mpgScale=scale;
+        mpgDestPrev=chan[axis].Dest;
         MpgLog(14);
         return;  /* No transferir el incremento del selector anterior. */
     }
@@ -178,24 +221,37 @@ void MpgSample(void)
         mpgArmed=0; MpgDiscard(pos); MpgLog(MpgWhy()?MpgWhy():13); return;
     }
     SetBit(PIN_ON);
+    destNow=chan[axis].Dest;
     if(delta!=0)
     {
         if(!mpgMoving)
         {
-            if(!MpgDone(axis)) { MpgDiscard(pos); MpgLog(15); return; }
+            /* Si la consigna cambio desde el turno anterior, lo mueve un G0
+             * que la PC aun no anuncia en JOB_ACTIVE. No tomar destino. */
+            if(!MpgDone(axis) || destNow!=mpgDestPrev)
+            { MpgDiscard(pos); MpgLog(15); return; }
             mpgTarget=chan[axis].Dest;
         }
         MpgLog(17);
         mpgTarget+=delta*scale;
+        /* No guardar giro atrasado. Mas alla de la distancia de frenado a
+         * Vel maxima no se gana velocidad: solo seguiria al soltar. */
+        lead=MpgLead(axis);
+        if(mpgTarget>destNow+lead) mpgTarget=destNow+lead;
+        else if(mpgTarget<destNow-lead) mpgTarget=destNow-lead;
         mpgLast=now;
         mpgMoving=1;
+        mpgExpAxis=axis;
+        mpgExpDest=mpgTarget;
         MoveExp(axis,mpgTarget,TAU);
     }
     else if(mpgMoving && now-mpgLast>=FINAL_TIME)
     {
-        Move(axis,mpgTarget);
         mpgMoving=0;
+        MpgEndExp();
     }
+    else if(mpgMoving==0) MpgEndExp();
+    mpgDestPrev=destNow;
 }
 
 /* Sin HOME, el 0 de XYZ es el cero local. Frenar G0, G28, jog o MPG
@@ -517,13 +573,16 @@ void ResetScreen(void)
 
 int main(void)
 {
+    int i;
+    /* Un T2 anterior pudo dejar un MoveExp vivo al recargarse. */
+    for(i=0;i<4;i++) if(MpgExpLive(i)) Jog(i,0);
     ResetWatch35();
     ResetScreen();
     mpgTick=HQ_TICK;
     mpgCancel=HQ_CANCEL;
     mpgLive=mpgArmed=0;
     MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
-    printf("MPG " HQ_RELEASE " T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
+    printf("MPG " HQ_RELEASE "-M4 T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
     printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 aviso\n");
     printf("MPG d: 6 aux 7 trabajo 8 ch5 9 cancel 10 tick 11 paro\n");
     printf("MPG d: 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
