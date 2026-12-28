@@ -511,7 +511,7 @@ int OtherRearmBlock(void)
     if(ReadBit(SPINDLE_FAIL) || ReadBit(BIT_SPINDLE_RUN) || HQ_VFD_ERROR) return 7;
     if(JOB_ACTIVE) return 8;
     if(INH56) return 16;
-    if(!ReadBit(1051)) return 10; /* Paro local MPG activo en bajo. 1 = libre. */
+    /* 1051=0 no impide habilitar. T2 veta el volante y HOME lo exige. */
     if(PCBlocksEnable()) return 9;
     return 0;
 }
@@ -640,7 +640,7 @@ int CheckSession37(double now,int observar)
     if(v==5 && paso20!=4 && DrawbarReleaseRequested() &&
        !ReadBit(TOOL_CHANGE_BTN) && (HQ_BUSY || HQ_AUX || HQ_MAIL || HQ_NOTICE))
     {
-        if(INH56 || !ReadBit(1051) || ReadBit(RUN_CONVEYOR) ||
+        if(INH56 || ReadBit(RUN_CONVEYOR) ||
            ReadBit(RUN_SOLUBLE) || HQ_VFD_ERROR) return 5;
     }
     else if(v && v!=9) return v;
@@ -898,7 +898,7 @@ int ServiceZero38(int *esperado)
     int req=*esperado,a;
     if((MASK289&254)!=30 || HQ_RESULT!=HOME_RUNNING || HQ_REFERENCED ||
        HQ_READY!=HQ_VERSION || Z38_EPOCH!=HQ_CANCEL || HQ_LOCK ||
-       ReadBit(ESTOP) || OtherRearmBlock() || HQ_AUX || CS0_StoppingState)
+       ReadBit(ESTOP) || !ReadBit(1051) || OtherRearmBlock() || HQ_AUX || CS0_StoppingState)
         return Z38_FAIL;
     if(req== -Z38_HELLO)
     {

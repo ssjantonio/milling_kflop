@@ -111,7 +111,7 @@ Durante la sesión de habilitación. Fase `[162]`: 0 cerrado, 1 espera, 2 paro, 
 | 7 | Fallo VFD, RUN o `[197]` |
 | 8 | Trabajo activo o parada en curso |
 | 9 | PC, aviso, Halt o buzón ocupado |
-| 10 | Paro local MPG: 1051 = 0 |
+| 10 | Retirado. 1051 = 0 (paro local MPG) ya no impide habilitar; HOME sí exige 1051 = 1 |
 | 11 | No están solo T1/T2/T3, o INIT aún no configuró |
 | 12 | Sin reposo de husillo o muestras T3 caducadas |
 | 13 | Salidas 48, 49, 50, 53 o 63 activas |
