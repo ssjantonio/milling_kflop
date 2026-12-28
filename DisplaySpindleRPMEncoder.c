@@ -1,4 +1,5 @@
-/* v2.8.40-S7. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+/* v2.8.40-S8. Servicio residente del encoder 7. No reiniciar el contador durante HOME.
+ * S8 calibra el PWM alto con 9.09 V internos = 8.64 V de borne y 12.15 V = 10 V.
  * S7 abre la escala PWM por encima de 7.50 V. S750-S2000 conservan 1.92/2.45.
  * S6 regula con PID desde el inicio de RUN. La consigna interna sube en rampa.
  * S5 filtra 10 muestras de DT_SP solo para el PID. [199], alarmas y M3 siguen crudos.
@@ -103,30 +104,31 @@ void FilterPidRPM(float sample)
 }
 
 /* Convierte la tension de borne pedida a la escala interna del PWM.
- * Bajo el codo conserva la ganancia de S750. Encima interpola hasta
- * PWM interno = tension de borne, porque a 7.44 V internos el
- * multimetro ya marco 7.6-7.8 V y 59 fijo llega a 10 V. */
+ * Bajo el codo conserva la ganancia de S750. Encima pasa por el punto
+ * medido 8.64 V de borne con 9.09 V internos, y a 10 V pide PWM_VCC. */
 float PwmHwTarget(float terminal)
 {
-    float kneeHw,span;
+    float kneeHw;
     if(terminal<=PWM_CAL_KNEE)
         return terminal*PWM_CAL_VREF/PWM_CAL_METER;
-    if(terminal>=VFD_REFERENCE_MAX) return VFD_REFERENCE_MAX;
     kneeHw=PWM_CAL_KNEE*PWM_CAL_VREF/PWM_CAL_METER;
-    span=VFD_REFERENCE_MAX-PWM_CAL_KNEE;
-    return kneeHw+(terminal-PWM_CAL_KNEE)*(VFD_REFERENCE_MAX-kneeHw)/span;
+    if(terminal<=PWM_CAL_MID_V)
+        return kneeHw+(terminal-PWM_CAL_KNEE)*(PWM_CAL_MID_HW-kneeHw)/(PWM_CAL_MID_V-PWM_CAL_KNEE);
+    if(terminal>=VFD_REFERENCE_MAX) return PWM_VCC;
+    return PWM_CAL_MID_HW+(terminal-PWM_CAL_MID_V)*(PWM_VCC-PWM_CAL_MID_HW)/(VFD_REFERENCE_MAX-PWM_CAL_MID_V);
 }
 
 /* Estimacion de borne a partir del modelo RC interno. Invierte PwmHwTarget. */
 float PwmMeterVolts(void)
 {
-    float kneeHw,span;
+    float kneeHw;
     kneeHw=PWM_CAL_KNEE*PWM_CAL_VREF/PWM_CAL_METER;
     if(capacitor<=kneeHw)
         return capacitor*PWM_CAL_METER/PWM_CAL_VREF;
-    if(capacitor>=VFD_REFERENCE_MAX) return VFD_REFERENCE_MAX;
-    span=VFD_REFERENCE_MAX-kneeHw;
-    return PWM_CAL_KNEE+(capacitor-kneeHw)*(VFD_REFERENCE_MAX-PWM_CAL_KNEE)/span;
+    if(capacitor<=PWM_CAL_MID_HW)
+        return PWM_CAL_KNEE+(capacitor-kneeHw)*(PWM_CAL_MID_V-PWM_CAL_KNEE)/(PWM_CAL_MID_HW-kneeHw);
+    if(capacitor>=PWM_VCC) return VFD_REFERENCE_MAX;
+    return PWM_CAL_MID_V+(capacitor-PWM_CAL_MID_HW)*(VFD_REFERENCE_MAX-PWM_CAL_MID_V)/(PWM_VCC-PWM_CAL_MID_HW);
 }
 
 float VnomS(float speed,float base)
@@ -437,7 +439,7 @@ int main(void)
     ResetPidRPM();
     if(ReadBit(SPINDLECW_BIT)) StopReaderRPM(Time_sec(),RPM_START_RUN);
     else PwmOff(Time_sec());
-    printf("Lector RPM 2.8.40-S7 D20 canal 7, contador [192], float [199].\n");
+    printf("Lector RPM 2.8.40-S8 D20 canal 7, contador [192], float [199].\n");
     for(;;)
     {
         WaitNextTimeSlice();

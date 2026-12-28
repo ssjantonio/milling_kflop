@@ -256,14 +256,15 @@ typedef struct {
 #define PWM_C 0.001
 /* Calibracion de borne S750: Vref 1.92 V produjo 2.45 V medidos.
  * Hasta PWM_CAL_KNEE: PWM_HW = Vterminal * PWM_CAL_VREF / PWM_CAL_METER.
- * Encima, el borne ya no sigue esa ganancia. S2800 pidio 9.50 V y midio
- * 7.6-7.8 V, igual al PWM interno maximo 10*1.92/2.45. Con 59 fijo y 60
- * apagado el borne si llega a 10 V. Desde el codo se interpola hasta
- * PWM_HW = Vterminal, para poder pedir 9.33 V de S2800. M109 P0 sigue
+ * Encima el borne queda por debajo del PWM interno. S2650 pidio ~9.09 V
+ * de PWM, ciclo 75 %, y midio 8.64 V con ~2650 RPM. Con 59 fijo y 60
+ * apagado el borne llega a 10 V, PWM interno = PWM_VCC. M109 P0 sigue
  * en 2.50 V, dentro del tramo calibrado. */
 #define PWM_CAL_VREF 1.92
 #define PWM_CAL_METER 2.45
 #define PWM_CAL_KNEE 7.50
+#define PWM_CAL_MID_V 8.64
+#define PWM_CAL_MID_HW 9.09
 /* Rampa de consigna interna. El PID regula desde el primer ciclo de RUN. */
 #define PWM_RAMP_RPM_S 600.0
 /* Media de 10 muestras de DT_SP. Solo entra al PID. [199] sigue crudo. */
