@@ -58,12 +58,16 @@ int ChangeOne(int semi)
     int tool=CH_TOOL;
     int coolant=ReadBit(BIT_SOLUBLE_ON),air=ReadBit(BIT_AIR_ON);
     if(tool<=0 || (semi && (tool>HQ_POCKETS || CH_LAST<1 || CH_LAST>HQ_POCKETS))) return 0;
+    if(!HQ_REFERENCED) return 0;
     if(DrawbarReleaseRequested() || ReadBit(SPINDLECW_BIT) || !BeginTask() || HQ_AUX || CheckDoneXYZABC()!=1) return 0;
     ClearBit(SPINDLECW_BIT);
     ClearBit(BIT_SOLUBLE_ON);
     ClearBit(BIT_AIR_ON);
     if(!WaitStoppedM6()) return 0;
-    if(!semi && MDI("G28 Z0")) return 0;
+    if(!semi)
+    {
+        if(!HQ_REFERENCED || MDI("G28 Z0")) return 0;
+    }
     if(!WaitAxisHQ(Z,-1)) return 0;
     if(semi && CH_ATC!=CH_LAST && !SelectSlot(CH_LAST)) return 0;
     if(DrawbarReleaseRequested() || Cancelled() || CH_STATE!=T_START || CH_TOOL!=tool) return 0;

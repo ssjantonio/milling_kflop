@@ -140,6 +140,9 @@ int TravelHQ(int axis,double target,double velocity,int relative,int sensor)
 {
     if(Cancelled() || CheckDone(axis)!=1 || velocity<=0 ||
        (sensor>=0 && !ReadBit(sensor))) return 0;
+    /* El 0 absoluto solo vale despues de HOME. El cero de arranque no
+     * es referencia de maquina. */
+    if(!relative && target==0 && axis<=Z && !HQ_REFERENCED) return 0;
     if(relative) MoveRelAtVel(axis,target,velocity);
     else MoveAtVel(axis,target,velocity);
     return WaitAxisHQ(axis,sensor);

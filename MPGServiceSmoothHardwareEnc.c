@@ -2,7 +2,8 @@
  * Conservar las escalas del original, incluida Z fija a 2. Cada entrada
  * de mando se interpreta activa en alto. Sin acceso al buzon de PC.
  * Incluye observacion pasiva de XYZ y A para la recarga de T1.
- * No habilitar ni poner a cero ejes desde este servicio. */
+ * No habilitar ni poner a cero ejes desde este servicio.
+ * Sin HOME, frena XYZ si la consigna va al cero local. */
 #include "KMotionDef.h"
 #include "MySpindleDefs.h"
 #define MPG_INPUT_AXIS 5
@@ -183,6 +184,31 @@ void MpgSample(void)
     }
 }
 
+/* Sin HOME, el 0 de XYZ es el cero local. Frenar G0, G28, jog o MPG
+ * si la consigna va a 0 y el eje aun esta lejos. HOME usa [182]. */
+void VetoCeroSinHome(void)
+{
+    int i,hit=0;
+    static int avisado;
+    if(HQ_REFERENCED || HQ_BUSY) { avisado=0; return; }
+    for(i=X;i<=Z;i++)
+        if(chan[i].Enable && CheckDone(i)==0 &&
+           fast_fabs(chan[i].Dest)<=SMALL_ERR &&
+           fast_fabs(chan[i].Position)>160)
+            hit=1;
+    if(!hit) { avisado=0; return; }
+    if(!CS0_StoppingState) StopCoordinatedMotion();
+    for(i=X;i<=Z;i++)
+        if(chan[i].Enable && CheckDone(i)==0) Jog(i,0);
+    mpgLive=mpgArmed=0;
+    MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
+    if(!avisado)
+    {
+        printf("Movimiento a 0 inhibido. Haga HOME.\n");
+        avisado=1;
+    }
+}
+
 /* Observacion cooperativa en T2. No escribe posiciones, salidas, HOME ni
  * permisos de movimiento. Una lectura de [196] aislada nunca basta.
  * El historial de esta rutina es local y se pierde al reiniciar T2. */
@@ -351,6 +377,7 @@ int main(void)
             MpgSample();
             if(mpgAxis>=0 && !mpgMoving) MpgLog(0);
         }
+        VetoCeroSinHome();
     }
     return 0;
 }
