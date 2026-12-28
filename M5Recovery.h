@@ -15,7 +15,9 @@ extern int ThreadActive,CurrentThread;
 
 /* No deducir reposo de RUN=0. Confirmar canal, posicion y muestras.
  * El estado JOB se comprueba aparte porque MDI puede mantenerlo activo
- * mientras Exec/Wait espera la salida de T7. */
+ * mientras Exec/Wait espera la salida de T7.
+ * TCC67 ignora ! ante una comparacion simple. No negar aqui las macros
+ * de sujecion ni de RPM: usar la comparacion directa. */
 int M5Idle31(void)
 {
     return M109_RESERVED(HQ_AUX) && HQ_READY==HQ_VERSION && !HQ_LOCK &&
@@ -25,8 +27,8 @@ int M5Idle31(void)
         !ReadBit(ESTOP) && !ReadBit(56) && !ReadBit(SPINDLE_FAIL) &&
         !ReadBit(BIT_SPINDLE_RUN) && !ReadBit(BIT_AIR_ON) &&
         !ReadBit(FEEDHOLDBIT) && !ReadBit(CYCLESTARTBIT) &&
-        !DrawbarReleaseRequested() && !ReadBit(TOOL_CHANGE_BTN) &&
-        chan[7].Enable && ENCODER7_CONFIG_OK && !RPM_WORD_INVALID(RPM_RAW) &&
+        DrawbarClampCommanded() && !ReadBit(TOOL_CHANGE_BTN) &&
+        chan[7].Enable && ENCODER7_CONFIG_OK && RPM_WORD_INVALID(RPM_RAW)==0 &&
         RPM_EN_REPOSO && CheckDoneXYZABC()==1;
 }
 #endif

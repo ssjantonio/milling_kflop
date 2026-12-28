@@ -395,9 +395,10 @@ int ScrRpmLive(double now)
 {
     int tick=HQ_RPM_TICK;
     if(tick!=scrRpmTick) { scrRpmTick=tick; scrRpmTime=now; }
+    /* TCC67 ignora ! sobre esta macro. Comparar con 0. */
     return RPM_TAGGED(tick) && now-scrRpmTime<HQ_RPM_S &&
            chan[SPINDLE_AXIS].Enable && ENCODER7_CONFIG_OK &&
-           !RPM_WORD_INVALID(RPM_RAW);
+           RPM_WORD_INVALID(RPM_RAW)==0;
 }
 
 void ScrQuiet(double now,int rpmLive)
@@ -472,7 +473,15 @@ void PublishScreen(void)
     else ScrText(SCR_VAR_RPM,SCR_WORD_RPM,"---");
     ScrInt(SCR_VAR_S,SCR_WORD_S,(int)(HQ_FLOAT(SPEEDVAR)+0.5));
     ScrInt(SCR_VAR_BASE,SCR_WORD_BASE,(int)(HQ_FLOAT(SETTED_SPEEDVAR)+0.5));
-    ScrInt(SCR_VAR_ALARM,SCR_WORD_ALARM,HQ_VFD_ERROR);
+    /* Numero si hay codigo. Si no, la causa que enciende el aviso. */
+    if(HQ_VFD_ERROR) ScrInt(SCR_VAR_ALARM,SCR_WORD_ALARM,HQ_VFD_ERROR);
+    else if(ReadBit(ESTOP)) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"ESTOP");
+    else if(HQ_LOCK) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"BLOQ");
+    else if(ReadBit(SPINDLE_FAIL)) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"VFD");
+    else if(HQ_HALT) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"HALT");
+    else if(HQ_NOTICE) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"AVISO");
+    else if(rpmFault) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"RPM");
+    else ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"0");
     ScrText(SCR_VAR_SPIN,SCR_WORD_SPIN,husillo);
 }
 
