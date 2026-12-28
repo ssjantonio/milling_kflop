@@ -315,8 +315,11 @@ int Idle35(void)
        ReadBit(54) || ReadBit(TOOL_CHANGE_BTN) || ReadBit(CYCLESTARTBIT) ||
        ReadBit(FEEDHOLDBIT) || ReadBit(RUN_CONVEYOR) || ReadBit(RUN_SOLUBLE) ||
        ReadBit(48) || ReadBit(49) || ReadBit(50) || ReadBit(53) ||
-       !ReadBit(MPG_STOP) || ReadBit(1048) || ReadBit(1049) ||
-       ReadBit(1050) || ReadBit(1053) || mpgMoving) return 0;
+       mpgMoving) return 0;
+    /* Con el volante apagado (1051=0) sus selectores no pueden mover.
+     * Si esta libre, exigir que no haya eje elegido. */
+    if(ReadBit(MPG_STOP) && (ReadBit(SELECTX) || ReadBit(SELECTY) ||
+       ReadBit(SELECTZ) || ReadBit(SELECTA))) return 0;
     if((HQ_MAIL && HQ_MAIL!=1 && HQ_MAIL!=2) ||
        (HQ_AUX && !M109_RESERVED(HQ_AUX))) return 0;
     if(!chan[5].Enable || !chan[7].Enable || !ENCODER7_CONFIG_OK ||
@@ -582,7 +585,7 @@ int main(void)
     mpgCancel=HQ_CANCEL;
     mpgLive=mpgArmed=0;
     MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
-    printf("MPG " HQ_RELEASE "-M4 T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
+    printf("MPG " HQ_RELEASE "-M5 T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
     printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 aviso\n");
     printf("MPG d: 6 aux 7 trabajo 8 ch5 9 cancel 10 tick 11 paro\n");
     printf("MPG d: 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
