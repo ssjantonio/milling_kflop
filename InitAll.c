@@ -538,7 +538,7 @@ extern int ThreadActive;
  * cero retira la orden de soltar. No mide la fuerza del resorte. */
 void SujetarEnBloqueo26(void)
 {
-    if(!DrawbarReleaseRequested() || !quietReady || !EncoderOK30() ||
+    if(DrawbarClampCommanded() || !quietReady || !EncoderOK30() || /* sin ! por TCC67 */
        JOB_ACTIVE || (HQ_BUSY | HQ_AUX | HQ_HALT | HQ_VFD_ERROR) ||
        persist.UserData[TOOL_STATE_VAR]!=T_IDLE || (MASK289&254)!=14 ||
        ReadBit(ESTOP) || ReadBit(BIT_SPINDLE_RUN) || ReadBit(SPINDLE_FAIL))
