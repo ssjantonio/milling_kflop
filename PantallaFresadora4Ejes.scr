@@ -14,10 +14,10 @@ ID:IDC_SetB,Type:PUSHBUTTON,X:293,Y:141,CX:45,CY:23,Show:0,Var:-1,Style:-1,Bitma
 ID:IDC_ZeroC,Type:PUSHBUTTON,X:245,Y:176,CX:45,CY:23,Show:0,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:zero,ToolTipText:Shift Axis Offset to Zero C,Script:
 ID:IDC_SetC,Type:PUSHBUTTON,X:293,Y:176,CX:45,CY:23,Show:0,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:set,ToolTipText:Shift Axis Offset to Set Current C to specified position,Script:
 ID:IDC_Measure,Type:PUSHBUTTON,X:430,Y:102,CX:76,CY:28,Show:1,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:measure,ToolTipText:Record Current Position to file: <Install Dir>\Data\Measurements.txt,Script:
-ID:IDC_mm,Type:RADIOBUTTON,X:422,Y:6,CX:40,CY:26,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:mm,ToolTipText:Click to change to mm Mode (G21),Script:
-ID:IDC_inch,Type:RADIOBUTTON,X:464,Y:6,CX:44,CY:26,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:inch,ToolTipText:Click to change to Inch Mode (G20),Script:
-ID:IDC_Rel,Type:RADIOBUTTON,X:464,Y:38,CX:44,CY:26,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:rel,ToolTipText:Click set to Relative Motions (G91),Script:
-ID:IDC_Abs,Type:RADIOBUTTON,X:422,Y:38,CX:40,CY:26,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:abs,ToolTipText:Click set to Absolute Motions (G90),Script:
+ID:IDC_mm,Type:RADIOBUTTON,X:350,Y:5,CX:78,CY:30,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:20,HotKey:-1,Bold:1,Italic:0,Text:MM,ToolTipText:Click to change to mm Mode (G21),Script:
+ID:IDC_inch,Type:RADIOBUTTON,X:430,Y:5,CX:78,CY:30,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:20,HotKey:-1,Bold:1,Italic:0,Text:INCH,ToolTipText:Click to change to Inch Mode (G20),Script:
+ID:IDC_Rel,Type:RADIOBUTTON,X:430,Y:37,CX:78,CY:30,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:20,HotKey:-1,Bold:1,Italic:0,Text:REL,ToolTipText:Click set to Relative Motions (G91),Script:
+ID:IDC_Abs,Type:RADIOBUTTON,X:350,Y:37,CX:78,CY:30,Show:1,Var:-1,Style:6,BitmapFile:;,Colors:,Font:Arial,FontSize:20,HotKey:-1,Bold:1,Italic:0,Text:ABS,ToolTipText:Click set to Absolute Motions (G90),Script:
 ID:IDC_fixture,Type:COMBOBOX,X:358,Y:301,CX:92,CY:22,Show:1,Var:-1,Style:-1,BitmapFile:,Colors:,Font:MS Sans Serif,FontSize:-10,HotKey:-1,Bold:0,Italic:0,Text:1 - G54,ToolTipText:Offsets X:0.0000 Y:0.0000 Z:0.0000,Script:
 ID:IDC_EditFixtures,Type:PUSHBUTTON,X:454,Y:299,CX:48,CY:26,Show:1,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:edit,ToolTipText:Open Edit/Save Fixture Offset Screen...,Script:
 ID:IDC_SetFixture,Type:PUSHBUTTON,X:504,Y:299,CX:48,CY:26,Show:1,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:set,ToolTipText:Set Fixture Offset to move Origin here,Script:
@@ -73,8 +73,8 @@ ID:IDC_STATICA,Type:PUSHBUTTON,X:133,Y:535,CX:18,CY:16,Show:1,Var:-1,Style:0,Bit
 ID:IDC_STATICB,Type:PUSHBUTTON,X:125,Y:566,CX:15,CY:18,Show:0,Var:-1,Style:0,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:B,ToolTipText:,Script:
 ID:IDC_STATICC,Type:PUSHBUTTON,X:125,Y:609,CX:15,CY:18,Show:0,Var:-1,Style:0,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:C,ToolTipText:,Script:
 ID:IDC_STATICTOOL,Type:PUSHBUTTON,X:432,Y:202,CX:120,CY:16,Show:1,Var:-1,Style:0,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:Herramienta,ToolTipText:,Script:
-ID:IDC_STATICUNITS,Type:PUSHBUTTON,X:350,Y:6,CX:70,CY:26,Show:1,Var:-1,Style:0,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:Unidades,ToolTipText:,Script:
-ID:IDC_STATICCOORD,Type:PUSHBUTTON,X:350,Y:38,CX:70,CY:26,Show:1,Var:-1,Style:0,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:Modo,ToolTipText:,Script:
+ID:IDC_STATICUNITS,Type:PUSHBUTTON,X:350,Y:6,CX:70,CY:26,Show:0,Var:-1,Style:0,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:Unidades,ToolTipText:,Script:
+ID:IDC_STATICCOORD,Type:PUSHBUTTON,X:350,Y:38,CX:70,CY:26,Show:0,Var:-1,Style:0,BitmapFile:;,Colors:,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:Modo,ToolTipText:,Script:
 ID:IDC_PosX,Type:CONTROL,X:4,Y:4,CX:250,CY:32,Show:1,Var:-1,Style:-1,BitmapFile:,Colors:;0;;,Font:Courier New,FontSize:32,HotKey:-1,Bold:1,Italic:0,Text:,ToolTipText:,Script:
 ID:IDC_PosY,Type:CONTROL,X:4,Y:36,CX:250,CY:32,Show:1,Var:-1,Style:-1,BitmapFile:,Colors:;0;;,Font:Courier New,FontSize:32,HotKey:-1,Bold:1,Italic:0,Text:,ToolTipText:,Script:
 ID:IDC_PosZ,Type:CONTROL,X:4,Y:68,CX:250,CY:32,Show:1,Var:-1,Style:-1,BitmapFile:,Colors:;0;;,Font:Courier New,FontSize:32,HotKey:-1,Bold:1,Italic:0,Text:,ToolTipText:,Script:
