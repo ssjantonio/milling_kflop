@@ -85,12 +85,12 @@ Solo T1 escribe el origen. Se conserva como historial. No autoriza movimiento.
 | 1 | Paro 1034 | Normalmente 1034 |
 | 2 | HOME sin pulso `[185]` más de 0,5 s | Último `[185]` visto |
 | 3 | Alarma protectora de husillo | Código de `[197]` |
-| 4 | Pérdida de Enable | Máscara: bit0 X, bit1 Y, bit2 Z, bit3 A, bit5 MPG, bit7 encoder husillo |
+| 4 | Pérdida de Enable | Máscara: bit0 X, bit1 Y, bit2 Z, bit3 A, bit5 MPG, bit6 canal virtual de A, bit7 encoder husillo |
 | 5 | Validación general o arranque en frío | 0 genérico; 56 inhibición; 188 T4 retiró Zero; u otros según línea |
 
 `[159]` es la línea de `InitAll.c` que detectó el primer bloqueo.
 
-Máscara causa 4: 1=X, 2=Y, 4=Z, 8=A, 32=MPG, 128=canal 7. Si solo falta el canal 7 y RUN está apagado, T1 no bloquea por esa máscara.
+Máscara causa 4: 1=X, 2=Y, 4=Z, 8=A, 32=MPG, 64=canal virtual de A, 128=canal 7. A solo cuenta si el cuarto eje está encendido. Si A cae sin trabajo ni HOME, T1 apaga el cuarto eje y no bloquea. Si solo falta el canal 7 y RUN está apagado, T1 no bloquea por esa máscara.
 
 ---
 
@@ -268,6 +268,15 @@ Palpadores 1030 y 1031: contacto activo en **0**.
 
 - `G28` y `G30` llevan solo Z a 0 de máquina. Ignoran X, Y, A, el punto intermedio y los parámetros 5161 a 5188.
 - Sin HOME (`[196]` distinto de 1), `G28`, `G30` y `G53` hacen Halt y muestran *Haga HOME*.
+
+Mensajes del cuarto eje en consola:
+
+| Mensaje | Significado |
+|---|---|
+| `4o EJE=1` / `4o EJE=0` | Encendido / apagado |
+| `4o EJE sin cambio...` | Botón rechazado: hay trabajo, movimiento, alarma o bloqueo. Con bloqueo solo se permite apagar |
+| `HOME A inhibido...` | El cuarto eje está apagado |
+| `Trabajo parado: usa A...` | El programa mueve A con el eje apagado. La alarma de pantalla muestra *4o EJE* |
 
 HOME A, ATC y husillo usan la misma convención 0/1. Halt de programa también devuelve 0; si no pudo retirar Z, lo dice en consola.
 

@@ -225,7 +225,7 @@ typedef struct {
 #define SCR_BIT_STOP 172
 #define SCR_BIT_SPIN 173
 #define SCR_BIT_AXES 174
-#define SCR_BIT_RPM 175
+#define SCR_BIT_EJE4 175 /* cuarto eje encendido */
 #define SCR_BIT_ALARM 176
 #define SCR_BIT_READY 177
 #define SCR_BIT_MPG 178
@@ -258,6 +258,13 @@ typedef struct {
 #define BIT_Z_SENSOR 1030
 #define BIT_HOME_A 1040
 #define INDX_A 19
+/* Cuarto eje. INIT arranca con A apagado. El boton de pantalla pone a 1 el
+ * bit virtual A_BOTON, T2 lo valida y T1 consume A_CAMBIO. Apagado, la letra
+ * A del codigo G usa A_VIRTUAL, canal sin encoder ni salida. T2 para el
+ * trabajo si lo mueve. */
+#define A_BOTON 1120
+#define A_CAMBIO 1121
+#define A_VIRTUAL 6
 #define SP_INDEX_BIT 23
 #define TOOL_VAR 9
 #define LAST_TOOL_VAR 7

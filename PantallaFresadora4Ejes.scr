@@ -174,7 +174,7 @@ ID:IDC_But34,Type:PUSHBUTTON,X:392,Y:606,CX:16,CY:22,Show:1,Var:-1,Style:0,Bitma
 ID:IDC_But35,Type:PUSHBUTTON,X:408,Y:606,CX:50,CY:22,Show:1,Var:109,Style:4,BitmapFile:;,Colors:000000;F0F0F0;000000;F0F0F0,Font:Arial,FontSize:18,HotKey:-1,Bold:1,Italic:0,Text:--,ToolTipText:Consigna S [97],Script:
 ID:IDC_But36,Type:PUSHBUTTON,X:460,Y:606,CX:40,CY:22,Show:1,Var:-1,Style:0,BitmapFile:;,Colors:000000;F0F0F0;000000;F0F0F0,Font:Arial,FontSize:14,HotKey:-1,Bold:1,Italic:0,Text:BASE,ToolTipText:Base M109 [99],Script:
 ID:IDC_But37,Type:PUSHBUTTON,X:500,Y:606,CX:50,CY:22,Show:1,Var:110,Style:4,BitmapFile:;,Colors:000000;F0F0F0;000000;F0F0F0,Font:Arial,FontSize:18,HotKey:-1,Bold:1,Italic:0,Text:--,ToolTipText:Base M109 [99],Script:
-ID:IDC_But38,Type:PUSHBUTTON,X:1085,Y:315,CX:35,CY:18,Show:0,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:Label,ToolTipText:,Script:
+ID:IDC_But38,Type:PUSHBUTTON,X:4,Y:290,CX:106,CY:40,Show:1,Var:175,Style:3,BitmapFile:pantalla\HQ_eje4_0.png;pantalla\HQ_eje4_1.png,Colors:,Font:Arial,FontSize:11,HotKey:-1,Bold:1,Italic:0,Text:4o EJE,ToolTipText:Enciende o apaga el cuarto eje. Solo en reposo,Script:Action:1;1120;1;0;0;0;
 ID:IDC_But39,Type:PUSHBUTTON,X:1085,Y:348,CX:35,CY:18,Show:0,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:Label,ToolTipText:,Script:
 ID:IDC_But40,Type:PUSHBUTTON,X:1085,Y:380,CX:35,CY:18,Show:0,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:Label,ToolTipText:,Script:
 ID:IDC_But41,Type:PUSHBUTTON,X:1085,Y:413,CX:35,CY:18,Show:0,Var:-1,Style:-1,BitmapFile:;,Colors:,Font:MS Sans Serif,FontSize:11,HotKey:-1,Bold:0,Italic:0,Text:Label,ToolTipText:,Script:

@@ -20,7 +20,7 @@ Confirmar siempre contra el esquema eléctrico del armario. El código documenta
 | KFLOP JP4 | **20, 21, 22, 24, 25** | 16–19 y 23 son índices |
 | KFLOP JP7 | **45** | 44 es LED del MPG |
 | KFLOP JP5 | **40, 41** | Encoder 6 / paso 6 sin uso |
-| Virtuales 1056–2047 | Casi todos | **1100** reservado si `SOLUBLE_SEPARADO=1`; hoy está en 0 |
+| Virtuales 1056–2047 | Casi todos | **1100** reservado si `SOLUBLE_SEPARADO=1`; hoy está en 0. **1120** y **1121** en uso |
 | LEDs de placa 46, 47 | No usados por este C | Los puede usar el firmware KMotion |
 
 Konnect tiene **2 salidas** y **6 entradas** libres. En KFLOP local hay **8 GPIO** libres si el cableado coincide con este mapa.
@@ -157,7 +157,7 @@ El PWM hardware PWM0–PWM7 de estos pines no está disponible mientras Konnect 
 | 37 | 2 | Ocupado HW | Encoder 4 B — ATC **y** mux de Dir 4 |
 | 38 | 3 | Ocupado HW | Encoder 5 A — MPG |
 | 39 | 4 | Ocupado HW | Encoder 5 B — MPG |
-| 40 | 5 | **Libre** | Encoder 6 / Paso 6. Canal 6 no se usa |
+| 40 | 5 | **Libre** | Encoder 6 / Paso 6. El canal 6 es virtual y no lee este pin |
 | 41 | 6 | **Libre** | Encoder 6 B / Dir 6 |
 | 42 | 7 | Ocupado HW | Encoder 7 A — husillo |
 | 43 | 8 | Ocupado HW | Encoder 7 B — husillo |
@@ -182,9 +182,21 @@ Canales 5 y 7 son solo lectura. `OutputChan0=13` no corresponde a un paso físic
 | 1056–1071 | Libre en este montaje | Salidas de un 2.º Konnect, dirección 1 |
 | 1088–1119 | Libre, salvo 1100 | Entradas de un 2.º Konnect |
 | **1100** | Reservado en software | `SOLUBLE_PEDIDO_CNC`. Solo si `SOLUBLE_SEPARADO=1`. Hoy vale **0** y no se toca |
-| 1120–2047 | Libre | Más placas o bits virtuales de usuario |
+| **1120** | Usado | `A_BOTON`. Lo pone el botón 4º EJE; T2 lo valida y lo borra |
+| **1121** | Usado | `A_CAMBIO`. T2 pide el cambio del cuarto eje; T1 lo ejecuta y lo borra |
+| 1122–2047 | Libre | Más placas o bits virtuales de usuario |
 
 Con una sola Konnect, 1100 no es un borne físico.
+
+### Cuarto eje opcional
+
+INIT deja el eje A apagado. El botón **4º EJE** lo enciende o lo apaga, solo en reposo. El bit 175 (`SCR_BIT_EJE4`) muestra el estado.
+
+- **Apagado:** el canal 3 no se vigila y el sistema de coordenadas usa el canal 6 (`A_VIRTUAL`), sin entrada ni salida. El DRO de A muestra 0.
+- **Encendido:** el canal 3 se pone a cero, se habilita y vuelve a ser obligatorio durante un trabajo. Hay que hacer HOME A.
+- **Programa que mueve A con el eje apagado:** T2 para el trabajo cuando ve moverse el canal 6. La parada llega después de empezar ese movimiento, no antes.
+
+Conectar o desconectar el cuarto eje solo con la máquina y su driver sin tensión.
 
 ---
 
@@ -248,6 +260,9 @@ Antes de cablear 40/41 o 36/37, conviene cerrar el mux A / encoder ATC.
 | `PIN_ON` | 44 | `MPGServiceSmoothHardwareEnc.c` |
 | Inhibición motores | 56 | `InitAll.c` (`INH56`) |
 | `SOLUBLE_PEDIDO_CNC` | 1100 | `InitAll.c` (inactivo) |
+| `SCR_BIT_EJE4` | 175 | `MySpindleDefs.h` |
+| `A_BOTON` | 1120 | `MySpindleDefs.h` |
+| `A_CAMBIO` | 1121 | `MySpindleDefs.h` |
 | `GEAR_PERMIT_BIT` | −1 | `HQGear.h` (sin pin) |
 
 Límites de canal en `InitAll.c`:

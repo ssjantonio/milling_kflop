@@ -4,6 +4,7 @@
  * Incluye observacion pasiva de XYZ y A para la recarga de T1.
  * No habilitar ni poner a cero ejes desde este servicio.
  * Sin HOME, frena XYZ si la consigna va al cero local.
+ * Para el trabajo si el codigo G mueve A con el cuarto eje apagado.
  * Publica bits 168..183 y textos de pantalla. Solo informa. */
 #include "KMotionDef.h"
 #include "MySpindleDefs.h"
@@ -279,6 +280,56 @@ void VetoCeroSinHome(void)
     }
 }
 
+/* Cuarto eje apagado: el codigo G mueve A_VIRTUAL, que no tiene motor. No
+ * dejar mecanizar sin girar la pieza. La PC anuncia el trabajo con retraso:
+ * un pedido de A anterior en menos de 1 s tambien lo para. El jog de
+ * pantalla no para nada; la cota vuelve a 0. */
+int avisoA;
+
+/* Boton del cuarto eje. T2 valida y T1 ejecuta. Solo en reposo. Con ejes
+ * bloqueados solo se admite apagar. No guardar una pulsacion rechazada. */
+void BotonA(void)
+{
+    int on=CS0_axis_a!=A,no;
+    if(!ReadBit(A_BOTON)) return;
+    ClearBit(A_BOTON);
+    no=JOB_ACTIVE!=0;
+    if(HQ_LOCK) no|=on;
+    else if(HQ_READY!=HQ_VERSION || HQ_BUSY || HQ_AUX || HQ_HALT || HQ_NOTICE ||
+            CS0_StoppingState || ReadBit(ESTOP) || mpgMoving ||
+            persist.UserData[TOOL_STATE_VAR]!=T_IDLE || CheckDoneXYZABC()==0) no=1;
+    if(no) printf("4o EJE sin cambio. Espere reposo y ejes habilitados.\n");
+    else SetBit(A_CAMBIO);
+}
+void VigilaA(void)
+{
+    static int visto,antes,vuelve;
+    static double pedido=-10;
+    double now=Time_sec();
+    int activo=JOB_ACTIVE || CheckDoneBuf()==0;
+    int mueve=CS0_axis_a==A_VIRTUAL && chan[A_VIRTUAL].Enable &&
+              fast_fabs(chan[A_VIRTUAL].Dest)>0.5;
+    if(activo && !antes) avisoA=0;
+    if(!activo) visto=0;
+    antes=activo;
+    if(CS0_axis_a!=A_VIRTUAL) { avisoA=vuelve=0; pedido=-10; return; }
+    if(mueve) pedido=now;
+    if(activo)
+    {
+        vuelve=0;
+        if(!visto && now-pedido<1.0)
+        {
+            visto=avisoA=1;
+            if(!CS0_StoppingState) StopCoordinatedMotion();
+            HQ_HALT=1;
+            printf("Trabajo parado: usa A con el 4o EJE apagado.\n");
+        }
+        return;
+    }
+    if(vuelve) { if(CheckDone(A_VIRTUAL)!=0) vuelve=0; }
+    else if(mueve && !CS0_StoppingState) { Move(A_VIRTUAL,0); vuelve=1; }
+}
+
 /* Observacion cooperativa en T2. No escribe posiciones, salidas, HOME ni
  * permisos de movimiento. Una lectura de [196] aislada nunca basta.
  * El historial de esta rutina es local y se pierde al reiniciar T2. */
@@ -332,6 +383,7 @@ int Idle35(void)
     for(i=0;i<4;i++)
     {
         c=&chan[i];
+        if(i==A && !c->Enable) continue; /* cuarto eje apagado */
         /* P e I pueden estar reducidas por el anti-dither de T1. */
         if(c->P!=c->P || c->I!=c->I) return 0;
         if(c->I==0)
@@ -399,7 +451,8 @@ int Observe35(void)
         else
         {
             for(i=0;i<4;i++)
-                if(pos35[i]!=chan[i].Position || dest35[i]!=chan[i].Dest) changed=1;
+                if((i!=A || chan[A].Enable) &&
+                   (pos35[i]!=chan[i].Position || dest35[i]!=chan[i].Dest)) changed=1;
             if(!have35 || changed || epoch35!=HQ_CANCEL || mail35!=HQ_MAIL ||
                aux35!=HQ_AUX || spindle35!=chan[7].Position)
             {
@@ -521,7 +574,7 @@ void PublishScreen(void)
     else if(braking) husillo="FRENANDO";
     else husillo="DETENIDO";
     alarm=ReadBit(ESTOP) || HQ_LOCK || HQ_VFD_ERROR || ReadBit(SPINDLE_FAIL) ||
-          HQ_HALT || HQ_NOTICE || rpmFault;
+          HQ_HALT || HQ_NOTICE || rpmFault || avisoA;
     ready=initLive && HQ_REFERENCED==1 && axes && !ReadBit(ESTOP) &&
           !HQ_LOCK && !HQ_VFD_ERROR && !ReadBit(SPINDLE_FAIL) && !HQ_HALT;
     ScrBit(SCR_BIT_INIT,initLive);
@@ -531,7 +584,7 @@ void PublishScreen(void)
     ScrBit(SCR_BIT_STOP,stopped);
     ScrBit(SCR_BIT_SPIN,spinning);
     ScrBit(SCR_BIT_AXES,axes);
-    ScrBit(SCR_BIT_RPM,rpmFault);
+    ScrBit(SCR_BIT_EJE4,CS0_axis_a==A && chan[A].Enable);
     ScrBit(SCR_BIT_ALARM,alarm);
     ScrBit(SCR_BIT_READY,ready);
     ScrBit(SCR_BIT_MPG,ReadBit(MPG_STOP));
@@ -550,6 +603,7 @@ void PublishScreen(void)
     else if(ReadBit(ESTOP)) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"ESTOP");
     else if(HQ_LOCK) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"BLOQ");
     else if(ReadBit(SPINDLE_FAIL)) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"VFD");
+    else if(avisoA) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"4o EJE");
     else if(HQ_HALT) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"HALT");
     else if(HQ_NOTICE) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"AVISO");
     else if(rpmFault) ScrText(SCR_VAR_ALARM,SCR_WORD_ALARM,"RPM");
@@ -577,6 +631,7 @@ void ResetScreen(void)
 int main(void)
 {
     int i;
+    ClearBit(A_BOTON);
     /* Un T2 anterior pudo dejar un MoveExp vivo al recargarse. */
     for(i=0;i<4;i++) if(MpgExpLive(i)) Jog(i,0);
     ResetWatch35();
@@ -585,7 +640,7 @@ int main(void)
     mpgCancel=HQ_CANCEL;
     mpgLive=mpgArmed=0;
     MpgDiscard((int)chan[MPG_INPUT_AXIS].Position);
-    printf("MPG " HQ_RELEASE "-M5 T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
+    printf("MPG " HQ_RELEASE "-M6 T2 canal 5. 1051=0 paro. Factor 1054=1 1055=10 1052=100.\n");
     printf("MPG d: 0 libre 1 ready 2 lock 3 estop 4 pausa 5 aviso\n");
     printf("MPG d: 6 aux 7 trabajo 8 ch5 9 cancel 10 tick 11 paro\n");
     printf("MPG d: 12 selector 13 eje 14 cambio 15 ocupado 16 gap 17 mueve\n");
@@ -605,6 +660,8 @@ int main(void)
             if(mpgAxis>=0 && !mpgMoving) MpgLog(0);
         }
         VetoCeroSinHome();
+        BotonA();
+        VigilaA();
         PublishScreen();
     }
     return 0;

@@ -1,4 +1,5 @@
-/* InitAll v2.8.40-T1.2 | Hilo residente. Iniciar antes de HomeAll.
+/* InitAll v2.8.40-T1.3 | Hilo residente. Iniciar antes de HomeAll.
+ * T1.3 arranca con el cuarto eje apagado. Lo enciende el boton 1120.
  * T1.2 recorta el binario para caber en 64 KB. Misma logica que T1.1.
  * T1.1 pide confirmacion de ejes solo si hubo alarma previa de husillo.
  * El paro fisico debe actuar independientemente de este software.
@@ -327,7 +328,7 @@ void LockReason(int cause,int detail,int linea)
     HQ_FLOAT(SPEEDVAR)=0;
     persist.UserData[STATEVAR]=0;
     HQ_LOCK=1;
-    for(k=0;k<=5;k++) DisableAxis(k);
+    for(k=0;k<=6;k++) DisableAxis(k);
     RunOff37();
     ClearBit(BIT_CONVEYOR_ON);
     PumpsOff();
@@ -477,17 +478,29 @@ void CheckRPMService(double now)
 }
 
 /* El paro por PC puede retirar Enable sin cambiar el contacto de campo.
- * La mascara contiene solo los canales esperados 0,1,2,3,5 y 7.
+ * La mascara contiene los canales esperados 0,1,2,5,6,7 y A si esta encendido.
  * No inferir el estado fisico de un accionamiento por esta mascara. */
+int ejeA; /* 1 = cuarto eje encendido por el operador */
 int MissingChannels(void)
 {
     int k,mask=0;
     for(k=0;k<8;k++)
     {
-        if(k==AXIS_ATC || k==6) continue;
+        if(k==AXIS_ATC || (k==A && !ejeA)) continue;
         if(!chan[k].Enable) mask=mask|(1<<k);
     }
     return mask;
+}
+
+/* Encender siempre fija el cero local en el angulo actual: con el cable
+ * suelto la cuenta del encoder es ruido. Despues hace falta HOME A. */
+void EjeA(int on)
+{
+    ejeA=on;
+    DisableAxis(A);
+    if(on) { Zero(A); EnableAxisDest(A,0); }
+    DefineCoordSystem(0,1,2,on?A:A_VIRTUAL);
+    printf("4o EJE=%d\n",on);
 }
 
 /* 2.8.16: el mismo requisito de comunicacion para el arranque y el rearme.
@@ -811,11 +824,11 @@ int VetoEnable37(void)
 int EnableGroup34(void)
 {
     int i;
-    for(i=0;i<=5;i++)
+    for(i=0;i<=6;i++)
     {
-        if(i==AXIS_ATC) continue;
+        if(i==AXIS_ATC || (i==A && !ejeA)) continue;
         if(VetoEnable37()) return 0;
-        if(firstEnable34)
+        if(firstEnable34 || i==A_VIRTUAL)
         {
             Zero(i);
             if(VetoEnable37()) return 0;
@@ -882,7 +895,7 @@ int TryWarm35(double *since)
     W_REQUEST=0;
     HQ_TICK=HQ_NEXT(HQ_TICK);
     HQ_READY=HQ_VERSION;
-    printf("INIT 2.8.40-T1.2 logico. HOME conservado. Sin movimiento.\n");
+    printf("INIT 2.8.40-T1.3 logico. HOME conservado. Sin movimiento.\n");
     return 1;
 }
 
@@ -949,6 +962,7 @@ int main(void)
     if(!inicio56 && !run34 && TryWarm35(since))
     {
         prev56=0; Datos20();
+        EjeA(0);
     }
     else
     {
@@ -968,7 +982,7 @@ int main(void)
         reten20=hist20=0; configured34=0; firstEnable34=1;
         bajo20=libre20=-1;
         paso20=1; Datos20();
-        printf("INIT 2.8.40-T1.2 protocolo %d. Nueva sesion. Ejes inhibidos.\n",HQ_VERSION);
+        printf("INIT 2.8.40-T1.3 protocolo %d. Nueva sesion. Ejes inhibidos.\n",HQ_VERSION);
         printf("Anterior causa=%d det=%d lin=%d. Reservas %d %d %d\n",
             firstCause,firstDetail,firstLine,HQ_BUSY,HQ_MAIL,HQ_AUX);
         FPGAW(ENC_NOISE_FILTER_ADD)=ENC_NOISE_FILTER_DEFAULT_VAL;
@@ -983,9 +997,16 @@ int main(void)
         printf("56 inhibicion entrada=%d antesKonnect=%d despues=%d\n",inicio56,prev56,k);
         prev56=k;
     }
+    ClearBit(A_CAMBIO);
     for(;;)
     {
         now=WaitNextTimeSlice();
+        /* Pedido validado por T2. Repetir aqui lo que pudo cambiar. */
+        if(ReadBit(A_CAMBIO))
+        {
+            ClearBit(A_CAMBIO);
+            if(!JOB_ACTIVE && !HQ_BUSY && (ejeA || !HQ_LOCK)) EjeA(!ejeA);
+        }
         if(ReadBit(ESTOP))
         {
             LockReason(1,1034,__LINE__);
@@ -1052,6 +1073,13 @@ int main(void)
         {
             missing=MissingChannels();
             if(missing==128 && !ReadBit(BIT_SPINDLE_RUN)) missing=0;
+            /* A caido sin trabajo: apagar solo A. En trabajo, bloqueo. */
+            if(missing==8 && !JOB_ACTIVE && !HQ_BUSY)
+            {
+                EjeA(0);
+                pendingHalt=1;
+                missing=0;
+            }
             if(missing) LockReason(4,missing,__LINE__);
             else if(HQ_BUSY==1)
             {
@@ -1089,7 +1117,7 @@ int main(void)
                     since[k]=now;
                 }
                 configured34=1;
-                printf("INIT 2.8.40-T1.2 configurado. Inhibido hasta reposo.\n");
+                printf("INIT 2.8.40-T1.3 configurado. Inhibido hasta reposo.\n");
             }
             SujetarEnBloqueo26();
             if(!Session34(now)) continue;
@@ -1196,8 +1224,18 @@ void XYZFilter(CHAN *ch)
 }
 
 /* Parametros comunes de XYZ. Cada eje conserva signos, escalas y limites individuales. */
-void Lineales38(CHAN *ch)
+void Lineales38(int k,int neg,int pos)
 {
+    CHAN *ch=&chan[k];
+    ch->InputChan0=ch->OutputChan0=k;
+    ch->InputChan1=ch->OutputChan1=0;
+    ch->MasterAxis=-1;
+    ch->LimitSwitchOptions=0x123;
+    ch->LimitSwitchNegBit=neg;
+    ch->LimitSwitchPosBit=pos;
+    ch->StepperAmplitude=20;
+    UnityIIR(ch,0);
+    XYZFilter(ch);
     ch->InputMode=ENCODER_MODE;
     ch->OutputMode=CL_STEP_DIR_MODE;
     ch->P=0.04;
@@ -1220,70 +1258,48 @@ void Lineales38(CHAN *ch)
     ch->invDistPerCycle=1;
 }
 
-/* Valores identicos en X e Y. El canal y sus limites se asignan por separado. */
+/* Valores identicos en X e Y: regulador, escalas y juego.
+ * El error maximo sigue siendo individual. */
 void ReguladorXY(CHAN *ch)
 {
     ch->Vel=12000;
     ch->Accel=28500;
     ch->Jerk=250000;
-    /* Regulador, anticipacion y saturaciones. */
     ch->D=0.2;
-}
-
-/* Escalas y juego de X e Y. El error maximo sigue siendo individual. */
-void EscalasXY(CHAN *ch)
-{
-    /* Escalas, compensacion de juego y tolerancia de seguimiento. */
     ch->InputGain0=-0.390625;
     ch->OutputGain=-1;
     ch->OutputOffset=0;
     ch->BacklashAmount=10;
     ch->Lead=10;
+    XYFilter(ch);
 }
 
-/* Canales 5 y 7 de solo lectura. Conservar sus entradas independientes. */
-void LecturaMPGHusillo(CHAN *ch)
+/* Valores comunes de A, ATC y canales sin motor. No se aplican a XYZ.
+ * Cada canal cambia despues solo lo que le es propio. */
+void Auxiliar(CHAN *ch,int k)
 {
     ch->InputMode=ENCODER_MODE;
     ch->OutputMode=NO_OUTPUT_MODE;
-    ch->Vel=3000;
-    ch->Accel=40000;
-    ch->Jerk=400000;
-    /* Regulador, anticipacion y saturaciones. */
     ch->P=0;
-    ch->I=0.005;
+    ch->I=0;
     ch->D=0;
     ch->FFAccel=0;
     ch->FFVel=0;
     ch->MaxI=200;
-    ch->MaxErr=200;
+    ch->MaxErr=2000;
     ch->MaxOutput=200;
     ch->DeadBandGain=1;
     ch->DeadBandRange=2;
-}
-
-/* Selectores comunes de los dos canales sin salida. */
-void SalidasLectura(CHAN *ch)
-{
+    ch->InputChan0=k;
     ch->InputChan1=0;
-    ch->OutputChan0=13;
-    ch->OutputChan1=5;
-}
-
-/* Limites originales de A, ATC y lectores. No se aplican a XYZ. */
-void LimitesAuxiliares(CHAN *ch)
-{
+    ch->OutputChan1=0;
     ch->MasterAxis=-1;
     ch->LimitSwitchOptions=0x100;
     ch->LimitSwitchNegBit=0;
     ch->LimitSwitchPosBit=0;
     ch->SoftLimitPos=1e+09;
     ch->SoftLimitNeg=-1e+09;
-}
-
-/* Compensacion original de A, ATC y lectores. */
-void EscalaAuxiliar(CHAN *ch)
-{
+    ch->InputGain1=0.195313;
     ch->InputOffset0=0;
     ch->InputOffset1=0;
     ch->OutputGain=1;
@@ -1294,6 +1310,24 @@ void EscalaAuxiliar(CHAN *ch)
     ch->BacklashRate=0;
     ch->invDistPerCycle=1;
     ch->Lead=0;
+    ch->MaxFollowingError=1e+20;
+    ch->StepperAmplitude=20;
+    UnityIIR3(ch);
+}
+
+/* Canales sin motor. Mismos valores para 5, 6 y 7. */
+void Lector(int k)
+{
+    CHAN *ch=&chan[k];
+    Auxiliar(ch,k);
+    ch->Vel=3000;
+    ch->Accel=40000;
+    ch->Jerk=400000;
+    ch->I=0.005;
+    ch->MaxErr=200;
+    ch->InputGain0=1;
+    ch->OutputChan0=13;
+    ch->OutputChan1=5;
 }
 
 /* Datos originales de InitAll.c. No cambiar escalas, filtros ni ganancias
@@ -1310,173 +1344,61 @@ void StartMotors(void)
     DisableAxis(7);
 
     /* X | encoder 0, salida 0. Verificar MaxFollowingError=50000. */
+    Lineales38(X,1024,1027);
     ReguladorXY(ch0);
-    Lineales38(ch0);
-    /* Asignacion de canales y limites. */
-    ch0->InputChan0=0;
-    ch0->InputChan1=0;
-    ch0->OutputChan0=0;
-    ch0->OutputChan1=0;
-    ch0->MasterAxis=-1;
-    ch0->LimitSwitchOptions=0x123;
-    ch0->LimitSwitchNegBit=1024;
-    ch0->LimitSwitchPosBit=1027;
-    EscalasXY(ch0);
     ch0->MaxFollowingError=50000;
-    ch0->StepperAmplitude=20;
-
-    /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR(ch0,0);
-
-    XYFilter(ch0);
-
-    XYZFilter(ch0);
 
     /* Y | encoder 1, salida 1. */
+    Lineales38(Y,1028,1025);
     ReguladorXY(ch1);
-    Lineales38(ch1);
-    /* Asignacion de canales y limites. */
-    ch1->InputChan0=1;
-    ch1->InputChan1=0;
-    ch1->OutputChan0=1;
-    ch1->OutputChan1=0;
-    ch1->MasterAxis=-1;
-    ch1->LimitSwitchOptions=0x123;
-    ch1->LimitSwitchNegBit=1028;
-    ch1->LimitSwitchPosBit=1025;
-    EscalasXY(ch1);
     ch1->MaxFollowingError=50;
-    ch1->StepperAmplitude=20;
-
-    /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR(ch1,0);
-
-    XYFilter(ch1);
-
-    XYZFilter(ch1);
 
     /* Z | encoder 2, salida 2. Home en el sentido positivo. */
-    Lineales38(ch2);
+    Lineales38(Z,1029,1026);
     ch2->Vel=2900;
     ch2->Accel=5950;
     ch2->Jerk=295000;
-    /* Regulador, anticipacion y saturaciones. */
     ch2->D=0.35;
-    /* Asignacion de canales y limites. */
-    ch2->InputChan0=2;
-    ch2->InputChan1=0;
-    ch2->OutputChan0=2;
-    ch2->OutputChan1=0;
-    ch2->MasterAxis=-1;
-    ch2->LimitSwitchOptions=0x123;
-    ch2->LimitSwitchNegBit=1029;
-    ch2->LimitSwitchPosBit=1026;
-    /* Escalas, compensacion de juego y tolerancia de seguimiento. */
     ch2->InputGain0=0.390625;
     ch2->OutputGain=1;
     ch2->OutputOffset=0;
     ch2->BacklashAmount=20;
     ch2->Lead=80;
     ch2->MaxFollowingError=100;
-    ch2->StepperAmplitude=20;
-
-    /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR(ch2,0);
-
     ch2->iir[1].B0=0.043281;
     ch2->iir[1].B1=0.043281;
     ch2->iir[1].B2=0;
     ch2->iir[1].A1=0.913438;
     ch2->iir[1].A2=0;
 
-    XYZFilter(ch2);
-
-
-    /* Canal 4 | cambiador, salida 3 en paso y direccion. */
-    ch4->InputMode=ENCODER_MODE;
+    /* Canal 4 | cambiador, salida 3 en paso y direccion. Sin habilitar. */
+    Auxiliar(ch4,AXIS_ATC);
     ch4->OutputMode=STEP_DIR_MODE;
     ch4->Vel=300;
     ch4->Accel=5000;
     ch4->Jerk=100000;
-    /* Regulador, anticipacion y saturaciones. */
-    ch4->P=0;
-    ch4->I=0;
-    ch4->D=0;
-    ch4->FFAccel=0;
-    ch4->FFVel=0;
-    ch4->MaxI=200;
-    ch4->MaxErr=2000;
-    ch4->MaxOutput=200;
-    ch4->DeadBandGain=1;
-    ch4->DeadBandRange=2;
-    /* Asignacion de canales y limites. */
-    ch4->InputChan0=4;
-    ch4->InputChan1=0;
     ch4->OutputChan0=3;
-    ch4->OutputChan1=0;
-    LimitesAuxiliares(ch4);
-    /* Escalas, compensacion de juego y tolerancia de seguimiento. */
     ch4->InputGain0=0.244141;
-    ch4->InputGain1=0.195313;
-    EscalaAuxiliar(ch4);
-    ch4->MaxFollowingError=1e+20;
-    ch4->StepperAmplitude=20;
 
-    /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR3(ch4);
-    DisableAxis(AXIS_ATC); /* Mantener parametros, sin habilitar el carrusel. */
-
-    /* Canal 5 | lectura de encoder sin salida de motor. */
-    LecturaMPGHusillo(ch5);
-    /* Asignacion de canales y limites. */
-    ch5->InputChan0=5;
-    SalidasLectura(ch5);
-    LimitesAuxiliares(ch5);
-    /* Escalas, compensacion de juego y tolerancia de seguimiento. */
-    ch5->InputGain0=1;
-    ch5->InputGain1=0.195313;
-    EscalaAuxiliar(ch5);
-    ch5->MaxFollowingError=1e+20;
-    ch5->StepperAmplitude=20;
-
-    /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR3(ch5);
+    /* Canal 5 volante y canal 6 virtual del cuarto eje apagado. */
+    Lector(5);
+    Lector(A_VIRTUAL);
+    ch6->InputMode=NO_INPUT_MODE;
 
     /* A | eje rotativo, encoder 3 y salida 4. */
-    ch3->InputMode=ENCODER_MODE;
+    Auxiliar(ch3,A);
     ch3->OutputMode=CL_STEP_DIR_MODE;
     ch3->Vel=2500;
     ch3->Accel=30000;
     ch3->Jerk=40000;
-    /* Regulador, anticipacion y saturaciones. */
     ch3->P=0.04;
     ch3->I=0.01;
-    ch3->D=0;
-    ch3->FFAccel=0;
-    ch3->FFVel=0;
     ch3->MaxI=400;
-    ch3->MaxErr=2000;
     ch3->MaxOutput=400;
-    ch3->DeadBandGain=1;
-    ch3->DeadBandRange=2;
-    /* Asignacion de canales y limites. */
-    ch3->InputChan0=3;
-    ch3->InputChan1=0;
     ch3->OutputChan0=4;
-    ch3->OutputChan1=0;
-    LimitesAuxiliares(ch3);
-    /* Escalas, compensacion de juego y tolerancia de seguimiento. */
     ch3->InputGain0=0.195312;
     ch3->InputGain1=0;
-    EscalaAuxiliar(ch3);
     ch3->MaxFollowingError=50;
-    ch3->StepperAmplitude=20;
-
-    /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR(ch3,0);
-
-    UnityIIR(ch3,1);
-
     ch3->iir[2].B0=0.000773;
     ch3->iir[2].B1=0.001546;
     ch3->iir[2].B2=0.000773;
@@ -1484,25 +1406,12 @@ void StartMotors(void)
     ch3->iir[2].A2=-0.934402;
 
     /* Canal 7 | lectura del husillo, sin salida de motor. */
-    LecturaMPGHusillo(ch7);
-    /* Asignacion de canales y limites. */
-    ch7->InputChan0=7;
-    SalidasLectura(ch7);
-    LimitesAuxiliares(ch7);
-    /* Escalas, compensacion de juego y tolerancia de seguimiento. */
-    ch7->InputGain0=1;
-    ch7->InputGain1=0.195313;
-    EscalaAuxiliar(ch7);
-    ch7->MaxFollowingError=1e+20;
-    ch7->StepperAmplitude=20;
-
-    /* Tres etapas IIR. Conservar coeficientes y orden. */
-    UnityIIR3(ch7);
+    Lector(7);
     /* Entrada de medida sin salida. No poner a cero el encoder. */
     if(EncoderOK30()) EnableAxis(7);
 
-    /* Sistema coordinado XYZA. El homing solo mueve XYZ. */
-    DefineCoordSystem(0,1,2,3);
+    /* A arranca apagado. Ver EjeA. El homing solo mueve XYZ. */
+    DefineCoordSystem(0,1,2,A_VIRTUAL);
 
 }
 
