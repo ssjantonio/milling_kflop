@@ -1,0 +1,120 @@
+--- a/GCodeInterpreter/rs274ngc.cpp
++++ b/GCodeInterpreter/rs274ngc.cpp
+@@ -4530,55 +4530,21 @@
+     setup_pointer settings)
+ {				/* pointer to machine settings */
+     static char name[] = "convert_home";
+-    double end_x;
+-    double end_y;
+     double end_z;
+-    double AA_end;
+-    double AA_end2;
+-	double BB_end;
+-	double BB_end2;
+-	double CC_end;
+-	double CC_end2;
+-	double UU_end;
+-	double UU_end2;
+-	double VV_end;
+-	double VV_end2;
+-	double *parameters;
+-
+-    parameters = settings->parameters;
+-    find_ends(block, settings, &end_x, &end_y, &end_z, &AA_end, &BB_end,
+-		&CC_end, &UU_end, &VV_end);
+-
++
++    /* FRESADORA HQ: G28 y G30 suben solo Z a 0 de maquina. Se ignoran las
++       palabras de ejes, el punto intermedio y los parametros 5161-5188. */
++    CHK((move != G_28 && move != G_30), NCE_BUG_CODE_NOT_G28_OR_G30);
+     CHK((settings->cutter_comp_side != OFF),
+ 	NCE_CANNOT_USE_G28_OR_G30_WITH_CUTTER_RADIUS_COMP);
+-    STRAIGHT_TRAVERSE(end_x, end_y, end_z, AA_end, BB_end, CC_end, UU_end, VV_end);
+-    if (move == G_28) {
+-	find_relative(parameters[5161], parameters[5162], parameters[5163],
+-	    parameters[5164], /*AA*/
+-		parameters[5165], /*BB*/
+-		parameters[5166], /*CC*/
+-		parameters[5167], /*UU*/
+-		parameters[5168], /*VV*/
+-		&end_x, &end_y, &end_z, &AA_end2, &BB_end2, &CC_end2, &UU_end2, &VV_end2, settings);
+-    } else if (move == G_30) {
+-	find_relative(parameters[5181], parameters[5182], parameters[5183],
+-	    parameters[5184], /*AA*/
+-		parameters[5185], /*BB*/
+-		parameters[5186], /*CC*/
+-		parameters[5187], /*UU*/
+-		parameters[5188], /*VV*/
+-		&end_x, &end_y, &end_z, &AA_end2, &BB_end2, &CC_end2, &UU_end2, &VV_end2, settings);
+-    } else
+-	ERM(NCE_BUG_CODE_NOT_G28_OR_G30);
+-    STRAIGHT_TRAVERSE(end_x, end_y, end_z, AA_end, BB_end, CC_end, UU_end, VV_end);
+-    settings->current_x = end_x;
+-    settings->current_y = end_y;
++    if (HomeRequiredHQ(move == G_28 ? "G28" : "G30")) return RS274NGC_EXIT;
++    end_z = -(settings->tool_length_offset + settings->origin_offset_z +
++	settings->axis_offset_z);
++    STRAIGHT_TRAVERSE(settings->current_x, settings->current_y, end_z,
++	settings->AA_current, settings->BB_current, settings->CC_current,
++	settings->UU_current, settings->VV_current);
++    if (CM->GetAbort()) return RS274NGC_EXIT;
+     settings->current_z = end_z;
+-    settings->AA_current = AA_end2;
+-    settings->BB_current = BB_end2;
+-    settings->CC_current = CC_end2;
+-    settings->UU_current = UU_end2;
+-    settings->VV_current = VV_end2;
+     return RS274NGC_OK;
+ }
+ 
+@@ -4829,6 +4795,9 @@
+ {				/* pointer to machine settings */
+     static char name[] = "convert_modal_0";
+     int status;
++
++    /* FRESADORA HQ: las coordenadas de maquina exigen HOME. */
++    if (code == G_53 && HomeRequiredHQ("G53")) return RS274NGC_EXIT;
+ 
+     if (code == G_10) {
+ 	CHP(convert_setup(block, settings));
+--- a/GCodeInterpreter/canon_stand_alone.cpp
++++ b/GCodeInterpreter/canon_stand_alone.cpp
+@@ -160,6 +160,28 @@
+ {PRINT1(L"USE_LENGTH_UNITS(%s)\n",
+         (in_unit IS CANON_UNITS_INCHES) ? L"CANON_UNITS_INCHES" :
+         (in_unit IS CANON_UNITS_MM)     ? L"CANON_UNITS_MM" : L"UNKNOWN");
++}
++
++/* FRESADORA HQ: 0 si KFLOP confirma HOME (UserData[196]=1). En otro caso
++   aplica Halt, aborta el programa, avisa y devuelve 1. La simulacion no
++   consulta la maquina. Una lectura fallida cuenta como falta de HOME. */
++int HomeRequiredHQ(const char *what)
++{
++	CString response;
++	int failed;
++
++	if (CM->m_Simulate) return 0;
++	if (CM->GetAbort()) return 1;
++
++	failed = CM->KMotionDLL->WriteLineReadLine("GetPersistDec 196",response.GetBufferSetLength(MAX_LINE));
++	response.ReleaseBuffer();
++	if (!failed && atoi(response) == 1) return 0;
++
++	CM->SetHalt();
++	CM->CheckMotionHalt(true);
++	CM->SetAbort();
++	CM->KMotionDLL->DoErrMsg((CString)what + " inhibido. Haga HOME.\r\rPrograma detenido.");
++	return 1;
+ }
+ 
+ /* Free Space Motion */
+--- a/GCodeInterpreter/rs274ngc.cpp
++++ b/GCodeInterpreter/rs274ngc.cpp
+@@ -163,6 +163,7 @@
+ 
+ */
+ 
++int HomeRequiredHQ(const char *what);	/* canon_stand_alone.cpp */
+ static int arc_data_comp_ijk(int move, int side, double tool_radius,
+     double current_x, double current_y,
+     double end_x, double end_y, double i_number,

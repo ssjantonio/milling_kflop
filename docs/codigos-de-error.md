@@ -262,6 +262,13 @@ Causas habituales: `BeginAux` rechazado, INIT no late, HOME ocupado, RUN activo,
 
 Palpadores 1030 y 1031: contacto activo en **0**.
 
+`M110` sin HOME XYZ: Halt, ventana *M110 inhibido. Haga HOME.* y retorno 1. No mueve ningún eje.
+
+`G28`, `G30` y `G53` los resuelve KMotionCNC, no KFLOP. La protección exige la `GCodeInterpreter.dll` compilada con `interprete/g28-home.patch`. **Con la DLL original no hay protección.** Con la DLL modificada:
+
+- `G28` y `G30` llevan solo Z a 0 de máquina. Ignoran X, Y, A, el punto intermedio y los parámetros 5161 a 5188.
+- Sin HOME (`[196]` distinto de 1), `G28`, `G30` y `G53` hacen Halt y muestran *Haga HOME*.
+
 HOME A, ATC y husillo usan la misma convención 0/1. Halt de programa también devuelve 0; si no pudo retirar Z, lo dice en consola.
 
 ---

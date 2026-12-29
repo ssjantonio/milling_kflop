@@ -68,7 +68,9 @@ int ChangeOne(int semi)
     if(!WaitStoppedM6()) return 0;
     if(!semi)
     {
-        if(!HQ_REFERENCED || MDI("G28 Z0")) return 0;
+        /* Solo Z, en coordenadas de maquina. Comprobar la llegada: una
+         * orden ignorada no debe tomarse por retirada correcta. */
+        if(!TravelHQ(Z,0,2800,0,-1) || fast_fabs(chan[Z].Position)>160) return 0;
     }
     if(!WaitAxisHQ(Z,-1)) return 0;
     if(semi && CH_ATC!=CH_LAST && !SelectSlot(CH_LAST)) return 0;
